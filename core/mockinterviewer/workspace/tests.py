@@ -35,7 +35,7 @@ class TestRun:
 
 def detect_command(folder: Path) -> str | None:
     """Guess how to run the challenge's tests from the files in its folder."""
-    if (folder / "Makefile").exists() and re.search(r"^test:", (folder / "Makefile").read_text(), re.M):
+    if (folder / "Makefile").exists() and re.search(r"^test:", (folder / "Makefile").read_text(encoding="utf-8", errors="replace"), re.M):
         return "make test"
     if (folder / "package.json").exists():
         return "npm test --silent"
@@ -162,7 +162,8 @@ def run_tests(folder: Path, command: str | None, timeout_s: int = 120) -> TestRu
     if not cmd:
         return TestRun("", 2, 0, 0, "No test command found. Set one in the settings.", "no test command")
     try:
-        proc = subprocess.run(cmd, shell=True, cwd=folder, capture_output=True, text=True, timeout=timeout_s)
+        proc = subprocess.run(cmd, shell=True, cwd=folder, capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", timeout=timeout_s)
         out = (proc.stdout + "\n" + proc.stderr).strip()
         code = proc.returncode
     except subprocess.TimeoutExpired:

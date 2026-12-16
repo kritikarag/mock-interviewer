@@ -90,3 +90,91 @@ def test_review_answer_key_lists_the_planted_issues():
 def test_python_is_always_available():
     langs = {l["name"]: l for l in available_languages()}
     assert langs["Python"]["available"] and set(langs) >= {"Python", "TypeScript", "Go", "Java"}
+
+
+# ---- C++ and cross-platform -------------------------------------------------------
+
+import shutil
+import subprocess
+
+from mockinterviewer.content import generator as gen
+from mockinterviewer.content.cpp_scaffold import FILES as CPP_FILES
+
+CPP_HEADER = "#pragma once\n#include <vector>\nint total(const std::vector<int>& v);\n"
+CPP_STUB = '#include "total.h"\nint total(const std::vector<int>&) { return -1; }\n'
+CPP_SOLVED = '#include "total.h"\nint total(const std::vector<int>& v) { int s = 0; for (int x : v) s += x; return s; }\n'
+CPP_TEST = ('#include "total.h"\n#include "check.h"\n'
+            'int main() { CHECK_EQ(total({1, 2, 3}), 6); CHECK_EQ(total({}), 0); return check_summary(); }\n')
+BROKEN_CMAKE = "cmake_minimum_required(VERSION 3.10)\nproject(x)\nadd_executable(t tests/test_total.cpp)\n"
+
+
+def cpp_draft(stub=CPP_STUB):
+    return {"title": "Sum it", "summary": "Add numbers.", "statement": "# Sum it",
+            "starter_files": {"CMakeLists.txt": BROKEN_CMAKE, "include/total.h": CPP_HEADER,
+                              "src/total.cpp": stub, "tests/test_total.cpp": CPP_TEST},
+            "solution_files": {"src/total.cpp": CPP_SOLVED, "CMakeLists.txt": BROKEN_CMAKE}}
+
+
+def test_cpp_build_files_come_from_the_tool_not_the_model():
+    d = cpp_draft()
+    gen.apply_scaffold(d, "C++")
+    assert d["starter_files"]["CMakeLists.txt"] == CPP_FILES["CMakeLists.txt"]
+    assert "tests/check.h" in d["starter_files"]
+    assert sorted(d["solution_files"]) == ["src/total.cpp"]
+    assert check_shape(d, Spec(kind="coding", language="C++")) == []
+
+
+def test_cpp_tests_must_sit_in_tests_folder():
+    d = cpp_draft()
+    d["starter_files"]["test_total.cpp"] = d["starter_files"].pop("tests/test_total.cpp")
+    gen.apply_scaffold(d, "C++")
+    assert any("tests/" in e for e in check_shape(d, Spec(kind="coding", language="C++")))
+
+
+def test_cpp_test_command_works_with_multi_config_generators():
+    cmd = gen.LANGUAGES["C++"]["test_command"]
+    assert "--config Debug" in cmd and "-C Debug" in cmd
+
+
+def test_key_errors_pull_compiler_errors_out_of_a_long_log():
+    log = "-- Detecting CXX compiler\n" * 200 + "src/a.cpp:5:3: error: expected ';'\n" + "noise\n" * 200
+    assert gen.key_errors(log) == ["src/a.cpp:5:3: error: expected ';'"]
+
+
+def test_failure_message_is_short_and_points_to_a_full_log(tmp_path):
+    problems = ["The starter code did not compile or link, so no tests ran.\nErrors:\nsrc/a.cpp:5:3: error: boom\n"
+                + "x" * 5000]
+    msg = gen._failure_message(Spec(kind="coding", language="C++"), problems, tmp_path)
+    assert "src/a.cpp:5:3: error: boom" in msg and len(msg) < 1200
+    log = tmp_path / "generated" / "last-failure.log"
+    assert str(log) in msg and "x" * 5000 in log.read_text(encoding="utf-8")
+
+
+def test_python_path_is_quoted_for_the_platform_shell(monkeypatch):
+    monkeypatch.setattr(gen.os, "name", "nt")
+    assert gen._quote(r"C:\Program Files\Python\python.exe") == r'"C:\Program Files\Python\python.exe"'
+    monkeypatch.setattr(gen.os, "name", "posix")
+    assert gen._quote("/opt/my python/bin/python") == "'/opt/my python/bin/python'"
+
+
+def test_generated_files_are_utf8(tmp_path):
+    gen._write(tmp_path, {"PROBLEM.md": "Café → naïve ✓"})
+    assert (tmp_path / "PROBLEM.md").read_bytes().decode("utf-8") == "Café → naïve ✓"
+
+
+needs_cpp = pytest.mark.skipif(not (shutil.which("cmake") and gen._has_cxx_compiler()), reason="needs cmake and a C++ compiler")
+
+
+@needs_cpp
+def test_cpp_challenge_builds_fails_on_stub_and_passes_with_solution():
+    d = cpp_draft()
+    gen.apply_scaffold(d, "C++")
+    assert gen.validate_with_tests(d, Spec(kind="coding", language="C++"), lambda *a: None) == []
+
+
+@needs_cpp
+def test_cpp_compile_error_is_reported_with_the_error_line():
+    d = cpp_draft(stub='#include "total.h"\nint total(const std::vector<int>&) { return "no"; }\n')
+    gen.apply_scaffold(d, "C++")
+    [problem] = gen.validate_with_tests(d, Spec(kind="coding", language="C++"), lambda *a: None)
+    assert problem.startswith("The starter code did not compile") and "error" in problem.split("End of the output")[0]

@@ -269,7 +269,7 @@ class Session:
 
     def _load_profile(self) -> dict:
         p = self.data_dir / "gap-profile.json"
-        return json.loads(p.read_text()) if p.exists() else {}
+        return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
 
     def _save(self, card: dict, evidence: dict) -> Path:
         sessions = self.data_dir / "sessions"
@@ -280,8 +280,8 @@ class Session:
         meta = {"title": self.challenge.title, "date": date.today().isoformat(), "format": self.format.label,
                 "model": f"{self.interviewer_label} / grader {self.grader_llm.label}",
                 "total": f"{total // 60}:{total % 60:02d}", "hints": len(self.hints.used)}
-        (sessions / f"{stem}.md").write_text(to_markdown(card, meta))
-        (sessions / f"{stem}.json").write_text(json.dumps({"meta": meta, "card": card, "evidence": evidence}, indent=1))
+        (sessions / f"{stem}.md").write_text(to_markdown(card, meta), encoding="utf-8")
+        (sessions / f"{stem}.json").write_text(json.dumps({"meta": meta, "card": card, "evidence": evidence}, indent=1), encoding="utf-8")
 
         # The gap profile is the agent's long-term memory: what keeps going wrong, across sessions.
         profile = self._load_profile()
@@ -289,5 +289,5 @@ class Session:
             tag = g.get("tag") or "untagged"
             entry = profile.setdefault(tag, {"count": 0})
             entry.update(count=entry["count"] + 1, last_seen=meta["date"], last_detail=g.get("detail"), fix=g.get("fix"))
-        (self.data_dir / "gap-profile.json").write_text(json.dumps(profile, indent=1))
+        (self.data_dir / "gap-profile.json").write_text(json.dumps(profile, indent=1), encoding="utf-8")
         return sessions / f"{stem}.md"

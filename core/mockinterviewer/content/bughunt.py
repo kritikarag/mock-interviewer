@@ -52,7 +52,7 @@ def load_challenge(repo_root: Path, folder: Path, answer_branch: str = "answer-k
     for name in PROBLEM_FILES:
         f = folder / name
         if f.is_file():
-            statement = f.read_text(errors="replace")
+            statement = f.read_text(encoding="utf-8", errors="replace")
             break
     if not statement:
         statement = "(No problem statement file found. Read the code and the failing tests to work out the bug.)"

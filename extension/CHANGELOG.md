@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.1
+
+- Fixed: generating a C++ question could fail with "The tests did not run on the starter code". The extension now writes the CMake build file and a small test helper itself, so the AI only writes the code and tests. Works with Clang (macOS), GCC (Linux) and Visual Studio or MinGW (Windows).
+- C++ shows as unavailable, with the reason, when CMake or a C++ compiler isn't installed.
+- Windows: Python challenges work when Python is installed in a folder with spaces, and non-English text in questions no longer breaks saving files or talking to the AI.
+- When a question can't be built, the message now shows the actual compiler error, and the full log is saved to `~/.mock-interviewer/generated/last-failure.log`.
+
 ## 0.2.0
 
 - Question generator: choose a challenge type (practical coding, algorithms, debugging, code review), topics, language, difficulty and length, and the agent writes a new question. Its tests are run before you see it: they must fail on the starter code and pass on a hidden reference solution, and a draft that fails is sent back to be fixed.

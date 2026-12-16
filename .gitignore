@@ -4,3 +4,4 @@ python/
 *.vsix
 __pycache__/
 *.egg-info/
+web/server/mockweb/static/

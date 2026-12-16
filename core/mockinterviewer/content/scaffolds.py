@@ -276,6 +276,12 @@ POM_XML = """<?xml version="1.0" encoding="UTF-8"?>
   </dependencies>
   <build>
     <plugins>
+      <!-- Pinned: older Maven (e.g. 3.8 from apt) defaults to compiler 3.1, which ignores release 17. -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <version>3.13.0</version>
+      </plugin>
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-surefire-plugin</artifactId>

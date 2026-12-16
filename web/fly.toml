@@ -1,0 +1,31 @@
+# Fly.io config for a small private deployment. From the repository root:
+#   fly apps create <a-unique-name>   (once; put the same name in "app" below)
+#   fly volumes create mi_data --size 1 --config web/fly.toml
+#   fly secrets set MI_ACCESS_CODE=... MI_SECRET=... ANTHROPIC_API_KEY=... --config web/fly.toml
+#   fly deploy . --config web/fly.toml --dockerfile web/Dockerfile
+app = "mock-interviewer-web"
+primary_region = "bom"
+
+[env]
+  MI_MONTHLY_LIMIT = "30"
+
+[mounts]
+  source = "mi_data"
+  destination = "/data"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Stops the machine when nobody is using it, so you only pay while someone practises.
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    path = "/healthz"
+    interval = "30s"
+    timeout = "5s"
+
+[[vm]]
+  size = "shared-cpu-2x"
+  memory = "2gb"

@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mock Interviewer</title>
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+<header class="top">
+  <button class="brand linkbtn" id="brand" type="button">
+    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#6d3df5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="3"/><path d="M8 21h8M12 17v4M8 10.5h.01M12 10.5h.01M16 10.5h.01"/></svg>
+    Mock Interviewer
+  </button>
+  <nav aria-label="Main" id="nav" hidden>
+    <button class="linkbtn navlink" id="navPractise" type="button">Practise</button>
+  </nav>
+  <span class="grow"></span>
+  <div class="account" id="account" hidden>
+    <span id="usage"></span>
+    <span class="avatar" id="avatar" aria-hidden="true"></span>
+    <button class="linkbtn" id="logout" type="button">Sign out</button>
+  </div>
+</header>
+
+<main>
+<section id="login" class="screen narrow" aria-label="Sign in">
+  <h1>Sign in</h1>
+  <p class="sub">This is a private test version. Use the invite code you were given.</p>
+  <form id="loginForm" class="stack">
+    <label for="name">Your name</label>
+    <input id="name" autocomplete="name" required maxlength="40">
+    <label for="code">Invite code</label>
+    <input id="code" type="password" autocomplete="current-password" required>
+    <button class="btn pri big" type="submit">Sign in</button>
+    <p class="err" id="loginErr" role="alert"></p>
+  </form>
+</section>
+
+<section id="home" class="screen wide" aria-label="Home">
+  <div class="savedcard" id="savedCard" hidden>
+    <div class="grow">
+      <div class="eyebrow">Saved interview</div>
+      <div class="savedtitle" id="savedTitle"></div>
+      <div class="sub" id="savedMeta"></div>
+    </div>
+    <button class="btn pri" id="resumeSaved" type="button">Resume interview</button>
+    <button class="btn" id="discardSaved" type="button">Discard</button>
+  </div>
+  <div class="activecard" id="activeCard" hidden>
+    <div class="grow"><div class="eyebrow">Interview in progress</div><div class="savedtitle" id="activeTitle"></div></div>
+    <button class="btn pri" id="backToInterview" type="button">Back to the interview</button>
+  </div>
+  <div class="hero">
+    <div class="herotext">
+      <h1 class="display">Practise coding interviews with an AI interviewer</h1>
+      <p class="lead">Pick a challenge type, topics and language. You get a fresh question with tests that really run, an interviewer who talks with you through each stage, and an honest scorecard at the end. Nothing to install.</p>
+      <div class="row"><button class="btn pri big" id="startPractice" type="button">Start a practice interview</button></div>
+      <p class="sub">Python, TypeScript, JavaScript, Go, Rust, Java and C++. Your code runs on the server, so you only need a browser.</p>
+    </div>
+  </div>
+  <div class="features">
+    <div class="feature"><b>Questions made for you</b><p>Practical coding, algorithms, debugging or code review. Each question is checked: its tests fail on the starter code and pass on a reference answer.</p></div>
+    <div class="feature"><b>An interviewer that talks back</b><p>Type or speak. Think aloud in notes, ask for hints, run tests. Pause any time, or save and finish later.</p></div>
+    <div class="feature"><b>A scorecard with evidence</b><p>Every skill is scored from what you said and wrote. One click gives you a new question aimed at your weakest one.</p></div>
+  </div>
+</section>
+
+<section id="setup" class="screen wide" aria-label="New interview">
+  <div class="setupgrid">
+    <div class="stack gap26">
+      <div><h1>New interview</h1><p class="sub">Pick what to practise. A fresh question is generated and checked for you.</p></div>
+      <div><h2>Challenge type</h2><div class="grid2" id="types"></div></div>
+      <div><h2>Topics <span class="muted">(pick up to 3)</span></h2><div class="chips" id="topics"></div>
+        <label class="small" for="custom">Or describe your own</label>
+        <input id="custom" type="text" maxlength="200" placeholder="e.g. rate limiter for a payments API"></div>
+      <div><h2>Language</h2><div class="chips" id="langs"><span class="muted">Checking what's installed...</span></div></div>
+      <div class="row gap26">
+        <div><h2>Difficulty</h2><div class="chips" id="diffs"></div></div>
+        <div><h2>Length</h2><div class="chips" id="durs"></div></div>
+        <div><h2>Interviewer</h2><div class="chips" id="styles"></div></div>
+      </div>
+    </div>
+    <aside class="summarycard">
+      <div class="eyebrow">Your interview</div>
+      <div class="summary" id="summary"></div>
+      <div class="stack gap8" id="stagePlan"></div>
+      <button class="btn pri big" id="generate" type="button">Generate question</button>
+      <p class="sub" id="genErr" role="alert"></p>
+    </aside>
+  </div>
+</section>
+
+<section id="generating" class="screen narrow" aria-label="Building your question">
+  <h1>Building your question</h1>
+  <p class="sub" id="genSummary"></p>
+  <div class="steps" id="steps"></div>
+  <p class="sub" id="genNote">This usually takes a minute or two.</p>
+</section>
+
+<section id="preview" class="screen medium" aria-label="Your question">
+  <div class="eyebrow">Your question is ready</div>
+  <h1 id="pvTitle"></h1>
+  <div class="tags" id="pvTags"></div>
+  <div class="panel md" id="pvProblem"></div>
+  <div class="checked" id="pvCheck"></div>
+  <div class="row"><button class="btn" id="regen" type="button">Regenerate</button><button class="btn" id="back" type="button">Change settings</button>
+    <span class="grow"></span><button class="btn pri" id="start" type="button">Start interview</button></div>
+</section>
+
+<section id="interview" class="screen full" aria-label="Interview">
+  <div class="ivhead">
+    <div class="ivtitle"><div class="strong" id="ivTitle"></div><div class="sub" id="total"></div></div>
+    <div class="stages" id="stages"></div>
+    <div class="clock" id="clock" aria-live="off"></div>
+    <button class="btn iconbtn" id="pauseBtn" type="button" aria-label="Pause interview" title="Pause (Ctrl+Alt+P)">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg></button>
+  </div>
+  <div class="ivbody">
+    <section class="pane question" aria-label="Question">
+      <div class="goal"><b>Goal now: </b><span id="goal"></span></div>
+      <div class="md" id="problem"></div>
+    </section>
+    <section class="pane code" aria-label="Code editor">
+      <div class="tabs" id="tabs" role="tablist"></div>
+      <div class="editor" id="editor"></div>
+      <div class="output" id="outputBox"><div class="outhead">Output <span id="saveState"></span></div><pre id="output">Press Run tests to run the tests.</pre></div>
+    </section>
+    <section class="pane chat" aria-label="Interviewer">
+      <div class="chathead">Interviewer <span class="sub" id="styleLabel"></span></div>
+      <div class="log" id="log" aria-live="polite"></div>
+      <div class="offer" id="offer" hidden><div id="offerText"></div>
+        <div class="row"><button class="btn pri sm" id="offerYes" type="button">Give me a hint</button><button class="btn sm" id="offerNo" type="button">More time</button></div></div>
+      <div class="foot">
+        <div class="row"><button class="chip sm sel" data-mode="say" type="button">Talk to interviewer</button><button class="chip sm" data-mode="think" type="button">Think aloud (notes)</button></div>
+        <div class="row nowrap">
+          <label for="composer" class="vh">Message</label>
+          <input id="composer" type="text" placeholder="Ask or answer the interviewer..." autocomplete="off">
+          <button class="btn iconbtn" id="mic" type="button" title="Speak instead of typing" aria-label="Speak instead of typing"><svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 10a2.5 2.5 0 0 0 2.5-2.5v-4a2.5 2.5 0 0 0-5 0v4A2.5 2.5 0 0 0 8 10zm4.5-2.5a.5.5 0 0 0-1 0 3.5 3.5 0 0 1-7 0 .5.5 0 0 0-1 0 4.5 4.5 0 0 0 4 4.47V14H6a.5.5 0 0 0 0 1h4a.5.5 0 0 0 0-1H8.5v-2.03a4.5 4.5 0 0 0 4-4.47z"/></svg></button>
+          <button class="btn" id="send" type="button">Send</button>
+        </div>
+        <div class="tip" id="voiceTip" role="status" hidden></div>
+        <div class="row">
+          <button class="btn sm" id="tests" type="button">Run tests <span class="badge" id="testsBadge">-</span></button>
+          <button class="btn sm" id="hint" type="button">Hint <span class="badge" id="hintBadge">0/4</span></button>
+          <span class="grow"></span>
+          <button class="btn pri sm" id="next" type="button">Next stage</button>
+        </div>
+        <div class="row"><button class="linkbtn" id="pauseLink" type="button">Pause</button><button class="linkbtn" id="endLink" type="button">End early and grade</button><span class="grow"></span><span class="sub">Ctrl+Alt+P pauses</span></div>
+      </div>
+    </section>
+  </div>
+  <div class="pause" id="pause" role="dialog" aria-modal="true" aria-label="Interview paused" hidden><div class="pausecard">
+    <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="#6d3df5" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M10 8v8M14 8v8"/></svg>
+    <h2>Interview paused</h2>
+    <p class="sub">The clock is stopped at <b id="pauseClock"></b>. The question and your code are hidden until you resume. Pauses show on the scorecard but are not penalised.</p>
+    <button class="btn pri big" id="resume" type="button">Resume</button>
+    <button class="btn" id="saveLater" type="button">Save and finish later</button>
+    <button class="btn" id="pauseEnd" type="button">End and grade</button>
+    <p class="sub small">Saved interviews are kept on the server, so you can finish on any device.</p>
+  </div></div>
+</section>
+
+<section id="score" class="screen medium" aria-label="Scorecard">
+  <div class="row nowrap gap18"><div class="overall" id="scOverall"></div>
+    <div><h1 id="scVerdict"></h1><div class="sub" id="scMeta"></div></div></div>
+  <div class="panel stack gap16" id="scDims"></div>
+  <div class="focus"><b>Next focus</b><div id="scFocus"></div></div>
+  <div class="row"><button class="btn pri big grow" id="practise" type="button">Practise this gap: new question</button><button class="btn" id="newSetup" type="button">New setup</button><button class="btn" id="download" type="button">Download report</button></div>
+</section>
+
+<section id="grading" class="screen narrow" aria-label="Grading">
+  <h1>Grading your interview</h1>
+  <p class="sub">The grader is reading your code, test runs, notes and chat. This takes about a minute.</p>
+</section>
+</main>
+<div class="toast" id="toast" role="status" hidden></div>
+<script type="module" src="/assets/app.js"></script>
+</body>
+</html>

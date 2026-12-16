@@ -31,7 +31,7 @@ Scorecards and your gap profile are saved on your machine in `~/.mock-interviewe
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `mockInterviewer.pythonPath` | (auto) | Python 3.10+ to run the agent core |
-| `mockInterviewer.testCommand` | (auto-detect) | Command that runs a challenge's tests |
+| `mockInterviewer.testCommand` | (auto-detect) | Command that runs a challenge's tests. Auto-detects make, npm, Go, Cargo, Maven, Gradle, dotnet, pytest and CMake |
 | `mockInterviewer.answerKeyBranch` | `answer-key` | Branch holding the fixes |
 | `mockInterviewer.stuckMinutes` | `10` | Minutes without progress before a hint is offered |
 | `mockInterviewer.style` | `strict` | `strict` or `friendly` interviewer |

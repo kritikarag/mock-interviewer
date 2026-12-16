@@ -19,7 +19,6 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Callable
 
 from ..engine.hints import LEVEL_GUIDE, LEVELS
-from ..formats.debugging import RUBRIC
 from ..llm.base import ToolCall, ToolResult, ToolSpec
 from ..workspace.sandbox import SandboxError
 
@@ -68,7 +67,7 @@ def build_tools(s: "Session") -> dict[str, Tool]:
     def read_answer_key(_: dict) -> str:
         if not s.challenge.answer_diff:
             return "No answer key available for this challenge. Judge the fix from tests and reasoning."
-        return ("CONFIDENTIAL. Use this only to calibrate hints and check the fix. "
+        return ("CONFIDENTIAL. Use this only to calibrate hints and check the candidate's work. "
                 "Never quote it or describe it to the candidate.\n\n" + s.challenge.answer_diff[:8000])
 
     def give_hint(a: dict) -> str:
@@ -78,8 +77,8 @@ def build_tools(s: "Session") -> dict[str, Tool]:
 
     def record_observation(a: dict) -> str:
         dim = _require(a, "dimension")
-        if dim not in RUBRIC:
-            raise ToolInputError(f"Unknown dimension '{dim}'. Use one of: {', '.join(RUBRIC)}")
+        if dim not in s.format.rubric:
+            raise ToolInputError(f"Unknown dimension '{dim}'. Use one of: {', '.join(s.format.rubric)}")
         polarity = a.get("polarity", "neutral")
         s.observations.append({
             "stage": s.clock.current.stage.id,
@@ -99,7 +98,7 @@ def build_tools(s: "Session") -> dict[str, Tool]:
         Tool(ToolSpec("get_diff", "See exactly what the candidate has changed since the session started (unified diff).", no_args), get_diff),
         Tool(ToolSpec("run_tests", "Run the challenge's tests and see the output. Use sparingly; prefer reading the candidate's own runs in the session state.", no_args), run_tests),
         Tool(ToolSpec("get_session_state", "Current stage, time spent and overruns, hints used, recent test runs, and the candidate's think-aloud notes.", no_args), get_session_state),
-        Tool(ToolSpec("read_answer_key", "Read the reference fix. Confidential: use it to calibrate hints and judge correctness, never reveal it.", no_args), read_answer_key),
+        Tool(ToolSpec("read_answer_key", "Read the answer key (the reference solution or fix, as a diff from the starter files, or the planted issues). Confidential: use it to calibrate hints and judge correctness, never reveal it.", no_args), read_answer_key),
         Tool(ToolSpec("give_hint",
                       "Give the candidate a hint. Only call this when they have accepted a hint. Levels must be used in order: "
                       + "; ".join(f"{k}: {v}" for k, v in LEVEL_GUIDE.items()),
@@ -110,7 +109,7 @@ def build_tools(s: "Session") -> dict[str, Tool]:
         Tool(ToolSpec("record_observation",
                       "Note evidence for the final grade whenever the candidate does something notably good or bad. Be specific and factual.",
                       {"type": "object", "properties": {
-                          "dimension": {"type": "string", "enum": list(RUBRIC)},
+                          "dimension": {"type": "string", "enum": list(s.format.rubric)},
                           "polarity": {"type": "string", "enum": ["positive", "negative", "neutral"]},
                           "evidence": {"type": "string", "description": "What happened, concretely"}},
                        "required": ["dimension", "evidence"]}), record_observation),

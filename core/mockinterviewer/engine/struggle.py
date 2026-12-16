@@ -75,6 +75,12 @@ class StruggleDetector:
     def on_stage_change(self, now: float) -> None:
         self._mark_progress(now)
 
+    def shift(self, seconds: float) -> None:
+        """Move the timers forward after a pause, so paused time never counts as being stuck."""
+        self.last_progress_at += seconds
+        if self._last_offer_at is not None:
+            self._last_offer_at += seconds
+
     def on_offer_answered(self, now: float) -> None:
         """Called whether you took the hint or asked for more time."""
         self._last_offer_at = now

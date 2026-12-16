@@ -23,6 +23,9 @@ class Challenge:
     title: str
     statement: str
     answer_diff: str | None  # None when there's no answer-key branch
+    kind: str = "debugging"   # which interview format runs it (see formats/)
+    test_command: str | None = None
+    language: str | None = None
 
 
 def _git(repo: Path, *args: str) -> str | None:

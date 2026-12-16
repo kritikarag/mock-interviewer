@@ -121,6 +121,21 @@ def _ctest(out: str) -> tuple[int, int] | None:
     return (int(m.group(2)) - int(m.group(1)), int(m.group(1))) if m else None
 
 
+def _unittest(out: str) -> tuple[int, int] | None:
+    # "Ran 5 tests in 0.01s" then "OK" or "FAILED (failures=1, errors=1)"
+    m = re.search(r"^Ran (\d+) tests? in", out, re.M)
+    if not m:
+        return None
+    bad = sum(int(n) for n in re.findall(r"(?:failures|errors)=(\d+)", out))
+    return int(m.group(1)) - bad, bad
+
+
+def _node(out: str) -> tuple[int, int] | None:
+    # node --test, TAP ("# pass 3") or spec reporter ("ℹ pass 3")
+    p, f = re.search(r"^(?:#|ℹ) pass (\d+)", out, re.M), re.search(r"^(?:#|ℹ) fail (\d+)", out, re.M)
+    return (int(p.group(1)), int(f.group(1)) if f else 0) if p else None
+
+
 def _generic(out: str) -> tuple[int, int] | None:
     # pytest "3 passed, 1 failed", jest "Tests: 1 failed, 3 passed", vitest "Tests  1 failed | 3 passed"
     p, f = re.search(r"(\d+) passed", out), re.search(r"(\d+) failed", out)
@@ -131,7 +146,7 @@ def _generic(out: str) -> tuple[int, int] | None:
 
 # Most specific first: the generic "N passed / N failed" pattern would misread
 # the Gradle and Cargo summaries.
-_PARSERS = [_cargo, _go, _maven, _gradle, _dotnet, _ctest, _generic]
+_PARSERS = [_cargo, _go, _maven, _gradle, _dotnet, _ctest, _unittest, _node, _generic]
 
 
 def _counts(output: str) -> tuple[int, int]:

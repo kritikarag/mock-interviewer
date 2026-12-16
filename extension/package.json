@@ -1,7 +1,7 @@
 {
   "name": "mock-interviewer",
   "displayName": "Mock Interviewer",
-  "description": "An agentic mock interviewer: watches you work, asks you to think aloud, offers hints when you're stuck, grades you against a rubric. Agent core in Python.",
+  "description": "An agentic mock interviewer: generates a tested coding, algorithms, debugging or code review question in your language, runs a timed interview you can pause, offers hints when you're stuck, and grades you against a rubric. Agent core in Python.",
   "version": "0.1.0",
   "publisher": "kritikarag",
   "license": "MIT",
@@ -22,11 +22,12 @@
   "keywords": [
     "interview",
     "mock interview",
+    "coding interview",
     "debugging",
+    "code review",
     "agent",
     "ai",
-    "practice",
-    "coding interview"
+    "practice"
   ],
   "engines": {
     "vscode": "^1.104.0"
@@ -41,7 +42,15 @@
     "commands": [
       {
         "command": "mockInterviewer.start",
-        "title": "Mock Interviewer: Start bug hunt round"
+        "title": "Mock Interviewer: New interview"
+      },
+      {
+        "command": "mockInterviewer.togglePause",
+        "title": "Mock Interviewer: Pause or resume"
+      },
+      {
+        "command": "mockInterviewer.runTests",
+        "title": "Mock Interviewer: Run tests"
       },
       {
         "command": "mockInterviewer.end",
@@ -81,12 +90,7 @@
         "mockInterviewer.testCommand": {
           "type": "string",
           "default": "",
-          "description": "Command that runs the challenge's tests, from the challenge folder. Empty = auto-detect."
-        },
-        "mockInterviewer.answerKeyBranch": {
-          "type": "string",
-          "default": "answer-key",
-          "description": "Git branch with the fixes. The interviewer reads it but never shows it to you."
+          "description": "Override the command that runs the challenge's tests, from the challenge folder. Empty = the generated question's own command."
         },
         "mockInterviewer.stuckMinutes": {
           "type": "number",
@@ -102,6 +106,36 @@
           "default": "strict"
         }
       }
+    },
+    "keybindings": [
+      {
+        "command": "mockInterviewer.togglePause",
+        "key": "ctrl+alt+p",
+        "mac": "cmd+alt+p",
+        "when": "mockInterviewer.active"
+      },
+      {
+        "command": "mockInterviewer.runTests",
+        "key": "ctrl+alt+t",
+        "mac": "cmd+alt+t",
+        "when": "mockInterviewer.active && !mockInterviewer.paused"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "mockInterviewer.togglePause",
+          "when": "mockInterviewer.active"
+        },
+        {
+          "command": "mockInterviewer.runTests",
+          "when": "mockInterviewer.active"
+        },
+        {
+          "command": "mockInterviewer.end",
+          "when": "mockInterviewer.active"
+        }
+      ]
     }
   },
   "scripts": {

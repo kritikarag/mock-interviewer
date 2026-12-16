@@ -22,7 +22,39 @@ def test_clock_records_overrun_but_never_ends_a_stage():
     assert clock.snapshot(now=12 * MIN)["stages"][1]["status"] == "done"
 
 
+def test_paused_time_is_left_out_of_stage_and_total():
+    clock = SessionClock(STAGES, started_at=0)
+    assert clock.pause(now=2 * MIN) and not clock.pause(now=3 * MIN)   # second pause is a no-op
+    snap = clock.snapshot(now=10 * MIN)
+    assert snap["paused"] and snap["stages"][0]["elapsed_s"] == 2 * MIN and snap["total_elapsed_s"] == 2 * MIN
+    assert clock.resume(now=10 * MIN) == 8 * MIN
+    snap = clock.snapshot(now=13 * MIN)
+    assert not snap["paused"] and snap["stages"][0]["elapsed_s"] == 5 * MIN and snap["stages"][0]["overrun_s"] == 0
+    assert snap["pauses"] == 1 and snap["paused_total_s"] == 8 * MIN
+
+
+def test_advancing_ends_a_pause():
+    clock = SessionClock(STAGES, started_at=0)
+    clock.pause(now=1 * MIN)
+    clock.advance(now=4 * MIN)
+    assert not clock.paused and clock.snapshot(now=6 * MIN)["stages"][0]["elapsed_s"] == 1 * MIN
+
+
+def test_formats_scale_to_the_chosen_length():
+    from mockinterviewer.formats import KINDS, get
+    assert set(KINDS) == {"coding", "algorithms", "debugging", "review"}
+    for kind in KINDS:
+        for minutes in (30, 45, 60):
+            total = sum(s.budget_s for s in get(kind, minutes).stages)
+            assert abs(total - minutes * 60) <= 3 * 60   # rounded to whole minutes per stage
+
+
 # ---- struggle detector ------------------------------------------------------
+
+def test_pause_does_not_count_as_being_stuck():
+    d = detector(stuck_after_s=10 * MIN)
+    d.shift(30 * MIN)               # a 30-minute pause
+    assert d.check(39 * MIN, "a", 0) is None
 
 def test_offers_after_stuck_window_with_no_progress():
     d = detector(stuck_after_s=10 * MIN)

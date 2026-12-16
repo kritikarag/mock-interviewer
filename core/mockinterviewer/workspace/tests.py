@@ -34,10 +34,21 @@ class TestRun:
 
 
 def detect_command(folder: Path) -> str | None:
+    """Guess how to run the challenge's tests from the files in its folder."""
     if (folder / "Makefile").exists() and re.search(r"^test:", (folder / "Makefile").read_text(), re.M):
         return "make test"
     if (folder / "package.json").exists():
         return "npm test --silent"
+    if (folder / "go.mod").exists() or any(folder.glob("*_test.go")):
+        return "go test -v ./..."  # -v prints one --- PASS/--- FAIL line per test, which we count
+    if (folder / "Cargo.toml").exists():
+        return "cargo test"
+    if (folder / "pom.xml").exists():
+        return "mvn -q test" if not (folder / "mvnw").exists() else "./mvnw -q test"
+    if (folder / "build.gradle").exists() or (folder / "build.gradle.kts").exists():
+        return "./gradlew test" if (folder / "gradlew").exists() else "gradle test"
+    if any(folder.glob("*.sln")) or any(folder.glob("*.csproj")):
+        return "dotnet test"
     if any(folder.rglob("test_*.py")) or any(folder.rglob("*_test.py")):
         return "python -m pytest -q"
     if (folder / "CMakeLists.txt").exists():
@@ -67,25 +78,67 @@ def failure_signature(output: str) -> str | None:
     return None
 
 
-_COUNTS = [
-    # pytest: "3 passed, 1 failed"
-    (re.compile(r"(\d+) passed"), re.compile(r"(\d+) failed")),
-    # jest: "Tests: 1 failed, 3 passed"
-    (re.compile(r"Tests:.*?(\d+) passed"), re.compile(r"Tests:.*?(\d+) failed")),
-    # ctest: "75% tests passed, 1 tests failed out of 4"
-    (re.compile(r"tests passed, \d+ tests failed out of (\d+)"), re.compile(r"(\d+) tests failed")),
-]
+def _cargo(out: str) -> tuple[int, int] | None:
+    # "test result: FAILED. 3 passed; 1 failed; ..." once per test binary: add them up.
+    rows = re.findall(r"test result: \w+\. (\d+) passed; (\d+) failed", out)
+    return (sum(int(p) for p, _ in rows), sum(int(f) for _, f in rows)) if rows else None
+
+
+def _go(out: str) -> tuple[int, int] | None:
+    # go test -v: one "--- PASS: TestName" / "--- FAIL: TestName" line per test and subtest.
+    passed, failed = len(re.findall(r"^\s*--- PASS:", out, re.M)), len(re.findall(r"^\s*--- FAIL:", out, re.M))
+    return (passed, failed) if passed or failed else None
+
+
+def _maven(out: str) -> tuple[int, int] | None:
+    # Surefire: "Tests run: 5, Failures: 1, Errors: 0, Skipped: 0", per class and then a total: take the last.
+    rows = re.findall(r"Tests run: (\d+), Failures: (\d+), Errors: (\d+), Skipped: (\d+)", out)
+    if not rows:
+        return None
+    run, fail, err, skip = map(int, rows[-1])
+    return run - fail - err - skip, fail + err
+
+
+def _gradle(out: str) -> tuple[int, int] | None:
+    # Gradle prints counts only when something fails: "5 tests completed, 1 failed".
+    m = re.search(r"(\d+) tests? completed, (\d+) failed", out)
+    return (int(m.group(1)) - int(m.group(2)), int(m.group(2))) if m else None
+
+
+def _dotnet(out: str) -> tuple[int, int] | None:
+    # VSTest: "Failed!  - Failed: 1, Passed: 2, Skipped: 0, Total: 3"
+    # Microsoft.Testing.Platform: "total: 3  failed: 1  succeeded: 2  skipped: 0"
+    vstest = re.findall(r"Failed:\s*(\d+),\s*Passed:\s*(\d+)", out)
+    if vstest:
+        return sum(int(p) for _, p in vstest), sum(int(f) for f, _ in vstest)
+    m = re.search(r"failed:\s*(\d+)\s+succeeded:\s*(\d+)", out, re.I)
+    return (int(m.group(2)), int(m.group(1))) if m else None
+
+
+def _ctest(out: str) -> tuple[int, int] | None:
+    # "75% tests passed, 1 tests failed out of 4"
+    m = re.search(r"tests passed, (\d+) tests failed out of (\d+)", out)
+    return (int(m.group(2)) - int(m.group(1)), int(m.group(1))) if m else None
+
+
+def _generic(out: str) -> tuple[int, int] | None:
+    # pytest "3 passed, 1 failed", jest "Tests: 1 failed, 3 passed", vitest "Tests  1 failed | 3 passed"
+    p, f = re.search(r"(\d+) passed", out), re.search(r"(\d+) failed", out)
+    if not (p or f):
+        return None
+    return (int(p.group(1)) if p else 0, int(f.group(1)) if f else 0)
+
+
+# Most specific first: the generic "N passed / N failed" pattern would misread
+# the Gradle and Cargo summaries.
+_PARSERS = [_cargo, _go, _maven, _gradle, _dotnet, _ctest, _generic]
 
 
 def _counts(output: str) -> tuple[int, int]:
-    for p_re, f_re in _COUNTS:
-        p, f = p_re.search(output), f_re.search(output)
-        if p or f:
-            passed = int(p.group(1)) if p else 0
-            failed = int(f.group(1)) if f else 0
-            if "out of" in p_re.pattern and p:  # ctest reports the total
-                passed = passed - failed
-            return passed, failed
+    for parse in _PARSERS:
+        found = parse(output)
+        if found is not None:
+            return found
     return 0, 0
 
 

@@ -1,0 +1,25 @@
+[project]
+name = "mockinterviewer"
+version = "0.1.0"
+description = "Agentic mock interviewer: Python core for the VS Code extension and terminal mode"
+requires-python = ">=3.10"
+dependencies = []  # the core is stdlib only
+
+[project.optional-dependencies]
+anthropic = ["anthropic>=0.40"]
+openai = ["openai>=1.50"]   # also covers Ollama, OpenRouter, Gemini's OpenAI endpoint
+dev = ["pytest>=8"]
+
+[project.scripts]
+mock-interviewer = "mockinterviewer.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["mockinterviewer*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

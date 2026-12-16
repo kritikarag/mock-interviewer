@@ -1,0 +1,244 @@
+"""Session: wires the deterministic core, the agent and the grader together.
+
+The session never talks to a UI directly. It calls `emit(event)` and the host
+(the VS Code bridge or the terminal CLI) decides how to show it. That keeps
+the agent testable and lets two very different front ends share all of it.
+
+Events emitted: state, message, hint, offer, tests, scorecard, error.
+"""
+from __future__ import annotations
+
+import json
+import threading
+import time
+from datetime import date
+from pathlib import Path
+from typing import Callable
+
+from .agent.grader import grade, to_markdown
+from .agent.interviewer import Interviewer
+from .agent.prompts import interviewer_system
+from .agent.tools import build_tools
+from .content.bughunt import Challenge
+from .engine.clock import SessionClock
+from .engine.hints import HintLadder
+from .engine.struggle import StruggleConfig, StruggleDetector
+from .formats import debugging
+from .guards import guard_spoilers
+from .llm.base import LLMClient
+from .workspace.sandbox import Sandbox
+from .workspace.snapshot import Snapshot
+from .workspace.tests import TestRun, run_tests
+
+Emit = Callable[[dict], None]
+DATA_DIR = Path.home() / ".mock-interviewer"
+
+
+class Session:
+    def __init__(
+        self,
+        challenge: Challenge,
+        interviewer_llm: LLMClient,
+        grader_llm: LLMClient,
+        emit: Emit,
+        *,
+        test_command: str | None = None,
+        style: str = "strict",
+        stuck_minutes: float = 10,
+        clock: Callable[[], float] = time.time,
+        data_dir: Path = DATA_DIR,
+    ):
+        self.challenge = challenge
+        self.grader_llm = grader_llm
+        self.emit = emit
+        self.test_command = test_command or None
+        self.now = clock
+        self.data_dir = data_dir
+
+        t0 = self.now()
+        self.clock = SessionClock(debugging.STAGES, started_at=t0)
+        self.detector = StruggleDetector(StruggleConfig(stuck_after_s=stuck_minutes * 60), last_progress_at=t0)
+        self.hints = HintLadder()
+        self.sandbox = Sandbox(challenge.folder)
+        self.snapshot = Snapshot(self.sandbox)
+        self.notes = ""
+        self.test_runs: list[dict] = []
+        self.observations: list[dict] = []
+        self.chat: list[dict] = []
+        self.redactions = 0
+        self.ended = False
+        self._last_changed_chars = 0
+        self._lock = threading.RLock()       # short state updates
+        self._turn_lock = threading.Lock()   # one agent turn at a time
+
+        self.interviewer = Interviewer(interviewer_llm, interviewer_system(challenge, style), build_tools(self))
+        self.interviewer_label = interviewer_llm.label
+
+    # ---- helpers the tools use ----------------------------------------------
+    def elapsed(self) -> float:
+        return self.clock.total_elapsed(self.now())
+
+    def state(self) -> dict:
+        with self._lock:
+            now = self.now()
+            snap = self.clock.snapshot(now)
+            snap.update({
+                "challenge": self.challenge.title,
+                "hints_used": [h.level for h in self.hints.used],
+                "next_hint_level": self.hints.next_level,
+                "recent_test_runs": self.test_runs[-3:],
+                "notes_tail": self.notes[-1500:],
+                "minutes_since_progress": round((now - self.detector.last_progress_at) / 60, 1),
+            })
+            return snap
+
+    def run_tests(self, source: str = "candidate") -> TestRun:
+        run = run_tests(self.challenge.folder, self.test_command)
+        with self._lock:
+            self.detector.on_test(self.now(), run.passed, run.failure_signature)
+            self.test_runs.append({"at_s": round(self.elapsed()), "by": source, "summary": run.summary(),
+                                   "failure": run.failure_signature})
+        self.emit({"type": "tests", "by": source, "summary": run.summary(), "output": run.output_tail, "ok": run.ok})
+        return run
+
+    def give_hint(self, level: str, text: str) -> str | None:
+        with self._lock:
+            err = self.hints.record(level, self.clock.current.stage.id, self.elapsed(), text)
+        if err is None:
+            safe, n = guard_spoilers(text, self.challenge.answer_diff, self.hints.max_level_used)
+            self.redactions += n
+            self.emit({"type": "hint", "level": level, "text": safe})
+            self.chat.append({"at_s": round(self.elapsed()), "who": "hint", "level": level, "text": safe})
+        return err
+
+    # ---- host actions -------------------------------------------------------
+    def start(self) -> None:
+        self.emit({"type": "state", "state": self.state(), "model": self.interviewer_label})
+        self._agent_turn(
+            "The session has started. Greet the candidate in one line, state the round and the first stage's "
+            "goal and time budget, and ask them to think aloud in the notes box as they work."
+        )
+
+    def tick(self) -> None:
+        """Called by the host every ~15 seconds. Cheap: no model call."""
+        if self.ended:
+            return
+        with self._lock:
+            now = self.now()
+            changed = self.snapshot.changed_chars()
+            if changed != self._last_changed_chars:
+                self.detector.on_edit(now, abs(changed - self._last_changed_chars))
+                self._last_changed_chars = changed
+            rec = self.clock.current
+            offer = self.detector.check(now, rec.stage.id, rec.overrun(now))
+        self.emit({"type": "state", "state": self.state()})
+        if offer:
+            self.emit({"type": "offer", "reason": offer.reason, "detail": offer.detail,
+                       "next_level": self.hints.next_level})
+
+    def on_notes(self, text: str) -> None:
+        with self._lock:
+            added = len(text) - len(self.notes)
+            self.notes = text
+            self.detector.on_notes(self.now(), added)
+
+    def on_message(self, text: str) -> None:
+        self.chat.append({"at_s": round(self.elapsed()), "who": "candidate", "text": text})
+        self._agent_turn(f"[{self._stamp()}] The candidate says: {text}")
+
+    def accept_hint(self) -> None:
+        with self._lock:
+            self.detector.on_offer_answered(self.now())
+            level = self.hints.next_level
+        if level is None:
+            self.emit({"type": "message", "text": "You've used every hint level. Talk me through where you are."})
+            return
+        self._agent_turn(f"[{self._stamp()}] The candidate accepted a hint. Look at their diff and notes first, "
+                         f"then call give_hint with level '{level}'. Keep it to that level.")
+
+    def decline_offer(self) -> None:
+        with self._lock:
+            self.detector.on_offer_answered(self.now())
+
+    def next_stage(self) -> None:
+        with self._lock:
+            prev = self.clock.current.stage
+            nxt = self.clock.advance(self.now())
+            self.detector.on_stage_change(self.now())
+        if nxt is None:
+            self.emit({"type": "message", "text": "That was the last stage. End the session when you're ready to be graded."})
+            return
+        self.emit({"type": "state", "state": self.state()})
+        self._agent_turn(f"[{self._stamp()}] The candidate finished '{prev.name}' and moved to '{nxt.name}'. "
+                         f"Briefly react to how '{prev.name}' went (check notes and diff), then open the new stage.")
+
+    def end(self) -> dict:
+        with self._lock:
+            self.ended = True
+            if self.clock.current.ended_at is None:
+                self.clock.current.ended_at = self.now()
+        self.emit({"type": "message", "text": "Grading the session..."})
+        evidence = self._evidence()
+        card = grade(self.grader_llm, evidence, debugging.RUBRIC)
+        path = self._save(card, evidence)
+        self.emit({"type": "scorecard", "card": card, "path": str(path)})
+        return card
+
+    # ---- internals ----------------------------------------------------------
+    def _agent_turn(self, trigger: str) -> None:
+        with self._turn_lock:
+            try:
+                result = self.interviewer.turn(f"{trigger}\n\n(Session clock: {self._stamp()})")
+            except Exception as e:
+                self.emit({"type": "error", "text": f"Interviewer failed: {type(e).__name__}: {e}"})
+                return
+            safe, n = guard_spoilers(result.text, self.challenge.answer_diff, self.hints.max_level_used)
+            self.redactions += n
+            if safe:
+                self.chat.append({"at_s": round(self.elapsed()), "who": "interviewer", "text": safe})
+                self.emit({"type": "message", "text": safe, "tools": result.tool_calls})
+
+    def _stamp(self) -> str:
+        s = self.state()
+        cur = next(x for x in s["stages"] if x["id"] == s["current_stage"])
+        return (f"total {s['total_elapsed_s'] // 60}:{s['total_elapsed_s'] % 60:02d}, "
+                f"stage '{cur['name']}' {cur['elapsed_s'] // 60}:{cur['elapsed_s'] % 60:02d} of {cur['budget_s'] // 60}:00")
+
+    def _evidence(self) -> dict:
+        return {
+            "challenge": {"title": self.challenge.title, "statement": self.challenge.statement[:3000]},
+            "timeline": self.clock.snapshot(self.now()),
+            "hints": [h.__dict__ for h in self.hints.used],
+            "hint_penalty": self.hints.penalty(),
+            "test_runs": self.test_runs,
+            "final_diff": self.snapshot.diff(),
+            "answer_key": self.challenge.answer_diff or "(none)",
+            "notes": self.notes[-6000:],
+            "chat": self.chat[-60:],
+            "interviewer_observations": self.observations,
+            "previous_gap_profile": self._load_profile(),
+        }
+
+    def _load_profile(self) -> dict:
+        p = self.data_dir / "gap-profile.json"
+        return json.loads(p.read_text()) if p.exists() else {}
+
+    def _save(self, card: dict, evidence: dict) -> Path:
+        sessions = self.data_dir / "sessions"
+        sessions.mkdir(parents=True, exist_ok=True)
+        stem = f"{date.today().isoformat()}-{self.challenge.title}"
+        total = evidence["timeline"]["total_elapsed_s"]
+        meta = {"title": self.challenge.title, "date": date.today().isoformat(), "format": "debugging",
+                "model": f"{self.interviewer_label} / grader {self.grader_llm.label}",
+                "total": f"{total // 60}:{total % 60:02d}", "hints": len(self.hints.used)}
+        (sessions / f"{stem}.md").write_text(to_markdown(card, meta))
+        (sessions / f"{stem}.json").write_text(json.dumps({"meta": meta, "card": card, "evidence": evidence}, indent=1))
+
+        # The gap profile is the agent's long-term memory: what keeps going wrong, across sessions.
+        profile = self._load_profile()
+        for g in card.get("gaps", []):
+            tag = g.get("tag") or "untagged"
+            entry = profile.setdefault(tag, {"count": 0})
+            entry.update(count=entry["count"] + 1, last_seen=meta["date"], last_detail=g.get("detail"), fix=g.get("fix"))
+        (self.data_dir / "gap-profile.json").write_text(json.dumps(profile, indent=1))
+        return sessions / f"{stem}.md"

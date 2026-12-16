@@ -1,0 +1,66 @@
+# Publishes the extension when you push a version tag, e.g.:
+#   git tag v0.1.0 && git push origin v0.1.0
+#
+# VS Code Marketplace: Trusted Publishing (OIDC), so no token is stored anywhere.
+#   Needs vsce 4.x (pinned in devDependencies). Global Azure DevOps PATs were retired on 1 Dec 2026; this is the replacement.
+#   One-time setup: register this repo and workflow as a trusted publisher for
+#   your publisher on the Marketplace (see "Trusted Publishing" in the VS Code
+#   publishing docs).
+# Open VSX (Cursor, VSCodium, Windsurf): needs the OVSX_PAT repository secret.
+
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write   # attach the .vsix to the GitHub release
+  id-token: write   # lets the job request an OIDC token for Marketplace publishing
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Test the Python core
+        working-directory: core
+        run: |
+          pip install pytest
+          python -m pytest -q
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"   # vsce 4 needs Node 22+
+
+      - name: Check the tag matches package.json
+        working-directory: extension
+        run: |
+          v=$(node -p "require('./package.json').version")
+          [ "v$v" = "${GITHUB_REF_NAME}" ] || { echo "Tag ${GITHUB_REF_NAME} != package.json v$v"; exit 1; }
+
+      - name: Package
+        working-directory: extension
+        run: |
+          npm install
+          npx vsce package -o mock-interviewer.vsix
+
+      - name: Publish to VS Code Marketplace
+        working-directory: extension
+        run: npx vsce publish --oidc --packagePath mock-interviewer.vsix
+
+      - name: Publish to Open VSX
+        working-directory: extension
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: npx ovsx publish mock-interviewer.vsix -p "$OVSX_PAT"
+
+      - name: Attach to GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: extension/mock-interviewer.vsix

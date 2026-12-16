@@ -6,7 +6,7 @@
 #   One-time setup: register this repo and workflow as a trusted publisher for
 #   your publisher on the Marketplace (see "Trusted Publishing" in the VS Code
 #   publishing docs).
-# Open VSX (Cursor, VSCodium, Windsurf): needs the OVSX_PAT repository secret.
+# Open VSX (Cursor, VSCodium, Windsurf): optional. Runs only if the OVSX_PAT repository secret is set.
 
 name: Release
 
@@ -21,6 +21,8 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      OVSX_PAT: ${{ secrets.OVSX_PAT }}
     steps:
       - uses: actions/checkout@v4
 
@@ -54,13 +56,13 @@ jobs:
         working-directory: extension
         run: npx vsce publish --oidc --packagePath mock-interviewer.vsix
 
-      - name: Publish to Open VSX
-        working-directory: extension
-        env:
-          OVSX_PAT: ${{ secrets.OVSX_PAT }}
-        run: npx ovsx publish mock-interviewer.vsix -p "$OVSX_PAT"
-
       - name: Attach to GitHub release
         uses: softprops/action-gh-release@v2
         with:
           files: extension/mock-interviewer.vsix
+          generate_release_notes: true
+
+      - name: Publish to Open VSX
+        if: ${{ env.OVSX_PAT != '' }}
+        working-directory: extension
+        run: npx ovsx publish mock-interviewer.vsix -p "$OVSX_PAT"

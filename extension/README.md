@@ -1,21 +1,50 @@
 # Mock Interviewer
 
-Practise coding interviews inside VS Code with an AI interviewer that writes the question, watches you work and grades you.
+**Practise real technical interviews inside VS Code.** Pick what you want to practise, and an AI interviewer writes a fresh question for you, runs a timed interview while you code in your own editor, gives hints only when you're stuck, and grades you at the end with specific, evidence-based feedback.
 
-- **A fresh question every time.** Pick a challenge type (practical coding, algorithms, debugging or code review), up to three topics or your own, a language, difficulty and length. The agent writes the problem, starter code and tests, then checks them before you see anything: the tests must fail on the starter code and pass on a hidden reference solution.
-- **Timed stages.** Clarify, plan, implement, test, explain (each type has its own). Going over budget is flagged, never cut off.
-- **Pause and resume.** Pause any time from the panel, the status bar or Ctrl+Alt+P (Cmd+Alt+P on Mac). The clock stops, the interviewer goes quiet and your challenge files close until you resume. Paused time never counts. From the pause screen, **Save and finish later** keeps the whole interview (clock, chat, notes, hints) on disk; resume it from the setup screen, even after closing VS Code.
-- **Think aloud.** Switch the message box to "Think aloud" to write notes the interviewer reads, or talk to it directly.
-- **Hints when you're stuck.** After 10 minutes without progress, or the same test failure three times, it offers a hint. Hints go one level at a time: a nudge, the concept, the approach, then the exact line.
-- **A graded scorecard.** A separate model scores you on the round's rubric with evidence for each score, tracks recurring gaps across sessions, and can write your next question to target your weakest one.
+![Setup, question preview, interview, pause and scorecard](images/flow.png)
+
+## Why use it
+
+Practice sites test whether your code passes. Real interviews also test how you get there: whether you ask the right questions, plan before you code, test your own work, and explain your thinking under time pressure. Mock Interviewer practises all of that, in the editor you'll actually use.
+
+## What you can practise
+
+| Challenge type | What you do | Stages |
+| --- | --- | --- |
+| **Practical coding** | Build a small, realistic feature against tests | Clarify, Plan, Implement, Test, Explain |
+| **Algorithms** | Solve a data structures problem, with complexity in focus | Clarify, Plan, Implement, Test, Explain |
+| **Debugging** | Find and fix a bug planted in a small codebase | Understand, Hypothesize, Fix, Explain |
+| **Code review** | Review a pull request and find the planted issues | Read, Find issues, Suggest, Wrap up |
+
+Choose up to three **topics** (arrays and strings, hash maps, graphs, dynamic programming, caching, concurrency, APIs and HTTP, SQL, async and queues, testing) or describe your own, then pick a **language** (Python, TypeScript, JavaScript, Go, Rust, Java, C++), **difficulty** and **length** (30, 45 or 60 minutes).
+
+## How it works
+
+1. **A question written for you, and checked.** The AI writes the problem, starter code, tests and a hidden reference solution. Before you see anything, the tests are run: they must fail on the starter code and pass on the reference. If they don't, the question is sent back and fixed automatically.
+2. **A timed interview in your editor.** `PROBLEM.md` and the starter file open in VS Code. The panel shows the current stage, its goal and its clock. Going over time is flagged, never cut off.
+3. **An interviewer that behaves like one.** Talk to it, or switch to **Think aloud** to write notes it reads as you work. It asks follow-up questions, pushes back on weak reasoning, and stays quiet while you code.
+4. **Hints only when you need them.** After 10 minutes without progress, or the same test failure three times, it offers a hint. Hints go one step at a time: a nudge, the concept, the approach, and only then the exact line. It's never allowed to paste the answer.
+5. **Pause any time.** Click pause or press **Ctrl+Alt+P** (Cmd+Alt+P on Mac). The clock stops, the interviewer goes quiet, and your files close so a pause can't become extra thinking time. **Save and finish later** keeps the whole interview, so you can resume it even after closing VS Code.
+6. **A scorecard with evidence.** A separate AI model grades each part of the round from 1 to 4 and backs every score with what you actually did. It remembers your recurring weak spots across sessions, and **Practise this gap** writes your next question to target the weakest one.
 
 ## Getting started
 
-1. Open the **Mock Interviewer** view in the activity bar (or run **Mock Interviewer: New interview**).
-2. Choose the type, topics, language, difficulty and length, then click **Generate question**.
-3. Check the preview and click **Start interview**. `PROBLEM.md` and the starter file open in the editor. If a folder is open, the question goes in `mock-interviews/` inside it; otherwise in `~/.mock-interviewer/workspaces/`.
-4. Work as you normally would. Use the panel to talk, think aloud, run tests, take a hint, pause, and move between stages.
-5. Click **Finish and grade** on the last stage (or **End early and grade**). The scorecard shows in the panel, and the full report opens beside your editor.
+1. Install the extension, and make sure you have Python 3.10+ and a language model in VS Code (see Requirements).
+2. Open the **Mock Interviewer** view in the activity bar, or run **Mock Interviewer: New interview** from the Command Palette.
+3. Choose your challenge type, topics, language, difficulty and length, and click **Generate question**.
+4. Check the preview and click **Start interview**. If a folder is open, the question is created in `mock-interviews/` inside it; otherwise in `~/.mock-interviewer/workspaces/`.
+5. Work as you would in a real interview. Click **Done: go to …** when you finish each stage, and **Finish and grade** at the end.
+
+## Commands and shortcuts
+
+| Command | Shortcut |
+| --- | --- |
+| Mock Interviewer: New interview | |
+| Mock Interviewer: Pause or resume | Ctrl+Alt+P (Cmd+Alt+P) |
+| Mock Interviewer: Run tests | Ctrl+Alt+T (Cmd+Alt+T) |
+| Mock Interviewer: End session and grade | |
+| Mock Interviewer: Choose model | |
 
 ## Requirements
 

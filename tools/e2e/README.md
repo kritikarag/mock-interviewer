@@ -1,0 +1,21 @@
+# End-to-end tests with a real model
+
+The unit tests in `core/tests` use a scripted model. These scripts run the real
+app with a **real** model and real toolchains, the way a user does.
+
+The model answers through a folder (the "bridge"): the app writes each model
+request to `req-NNNN.json` and waits for `resp-NNNN.json`. Anything that can
+read a file and write one can be the model: a person, a script that calls an
+API, or an AI agent following `MODEL_BRIEF.md`. `view.py BRIDGE` prints the
+next request in readable form.
+
+| Script | What it runs |
+| --- | --- |
+| `gen.py OUT LANGUAGE KIND TOPIC DIFFICULTY MINUTES` | Generates one question through the real Python core (JSON-RPC, like the extension does). |
+| `verify.py RUNS_DIR` | Re-checks every generated question on its own: the tests fail on the starter and pass with the reference. |
+| `session.py OUT LANGUAGE KIND TOPIC` | A whole interview: generate, chat, notes, hint, stages, run tests, pause, resume, save and finish later, restart, grade, scorecard, "practise this gap". Writes `report.json`. |
+| `ui.js` | The real extension in real VS Code (code-server) in Chromium: every screen, button, command and shortcut. Needs `bridge-lm/` installed as an extension (it adds a "Bridge" language model that answers through the bridge folder). Set `OUT` and `WS`; start code-server with `BRIDGE=$OUT/bridge` and `HOME=$OUT/home`. |
+
+Results of the last full run are in the pull request that added this folder.
+
+`voice.js` checks the mic button the same way, with `canned_model.py` answering (it tests the plumbing, not the model). It types into the "Speak here" editor in place of real speech, because a browser test has no microphone.

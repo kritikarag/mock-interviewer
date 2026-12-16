@@ -8,8 +8,8 @@ from mockinterviewer.workspace.tests import _counts, detect_command, failure_sig
     ({"go.mod": "module x\n"}, "go test -v ./..."),
     ({"sum_test.go": "package x\n"}, "go test -v ./..."),
     ({"Cargo.toml": "[package]\n"}, "cargo test"),
-    ({"pom.xml": "<project/>"}, "mvn -q test"),
-    ({"pom.xml": "<project/>", "mvnw": ""}, "./mvnw -q test"),
+    ({"pom.xml": "<project/>"}, "mvn -B -ntp test"),
+    ({"pom.xml": "<project/>", "mvnw": ""}, "./mvnw -B -ntp test"),
     ({"build.gradle.kts": ""}, "gradle test"),
     ({"build.gradle": "", "gradlew": ""}, "./gradlew test"),
     ({"App.csproj": "<Project/>"}, "dotnet test"),
@@ -84,3 +84,16 @@ def test_go_failure_signature_ignores_timing():
     a = failure_signature("--- FAIL: TestWindow (0.00s)")
     b = failure_signature("--- FAIL: TestWindow (0.13s)")
     assert a == b and "TestWindow" in a
+
+
+def test_counts_cpp_checks_across_test_programs():
+    from mockinterviewer.workspace.tests import _counts
+    out = ("1: 3/5 checks passed\n2: 4/4 checks passed\n"
+           "50% tests passed, 1 tests failed out of 2\n")
+    assert _counts(out) == (7, 2)
+
+
+def test_counts_a_cpp_program_that_crashed_before_its_summary():
+    from mockinterviewer.workspace.tests import _counts
+    out = "1: 4/4 checks passed\n2: Segmentation fault\n50% tests passed, 1 tests failed out of 2\n"
+    assert _counts(out) == (4, 1)

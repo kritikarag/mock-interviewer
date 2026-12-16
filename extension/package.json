@@ -2,7 +2,7 @@
   "name": "mock-interviewer",
   "displayName": "Mock Interviewer: AI Coding Interview Practice",
   "description": "Practise technical interviews in VS Code: an AI interviewer writes a tested question in your language (coding, algorithms, debugging or code review), runs a timed interview you can pause, gives hints when you're stuck, and grades you with evidence.",
-  "version": "0.2.1",
+  "version": "0.2.3",
   "publisher": "kritikarag",
   "license": "MIT",
   "icon": "images/icon.png",
@@ -141,6 +141,7 @@
   },
   "scripts": {
     "compile": "tsc -p ./",
+    "test": "tsc -p ./ && node scripts/check-webview.js",
     "bundle-python": "node -e \"const fs=require('fs');fs.rmSync('python',{recursive:true,force:true});fs.cpSync('../core/mockinterviewer','python/mockinterviewer',{recursive:true,filter:(p)=>!p.includes('__pycache__')})\"",
     "vscode:prepublish": "npm run bundle-python && npm run compile",
     "package": "vsce package"

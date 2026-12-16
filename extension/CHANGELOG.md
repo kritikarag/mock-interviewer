@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.3
+
+- Speak instead of typing: a mic button next to the message box. In **Talk** mode, what you say appears in the box as you speak; click the mic again to send it. In **Think aloud** mode, each pause adds what you said to your notes while you keep talking. Pausing the interview stops listening and keeps your words unsent. Uses VS Code's own dictation (on-device after a one-time download; some systems need the free "VS Code Speech" extension), shown in a small "Speak here" editor beside your code.
+
+## 0.2.2
+
+Every feature was tested with a real AI model and real toolchains this time (see `tools/e2e`).
+
+- Fixed: questions in other languages could fail with "The tests did not run on the starter code". The extension now writes the project and build files for every language itself (package.json, go.mod, Cargo.toml, pom.xml, CMakeLists.txt), and the AI only writes code and tests. Common layout mistakes are caught and sent back to the AI with a clear explanation.
+- Fixed: generating a code review question crashed after the question was written.
+- Fixed: after "Save and finish later", the pause screen stayed on top of the setup screen and blocked every button.
+- Fixed: the hint counter didn't go up when you took a hint.
+- Fixed: when the interviewer said something while also looking at your code or giving a hint, those words were lost.
+- Fixed: an interviewer reply could appear after the scorecard if you finished while it was still answering.
+- Java and C++ test results now show how many tests pass and fail (Java showed nothing when all passed; C++ counted whole test programs instead of checks).
+
 ## 0.2.1
 
 - Fixed: generating a C++ question could fail with "The tests did not run on the starter code". The extension now writes the CMake build file and a small test helper itself, so the AI only writes the code and tests. Works with Clang (macOS), GCC (Linux) and Visual Studio or MinGW (Windows).

@@ -27,6 +27,11 @@ export function panelHtml(): string {
   .primary:disabled { opacity: .5; cursor: default; }
   .ghost { background: transparent; color: var(--vscode-foreground); border: 1px solid var(--border); min-height: 34px; padding: 0 11px; }
   .ghost:hover { border-color: var(--tint-border); }
+  #mic { min-width: 38px; padding: 0 9px; display: inline-flex; align-items: center; justify-content: center; }
+  #mic svg { width: 16px; height: 16px; }
+  #mic.rec { background: var(--accent); border-color: var(--accent); color: var(--on-accent); animation: pulse 1.4s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .7; } }
+  #voiceTip { font-size: 11.5px; color: var(--muted); display: none; }
   .link { background: none; border: none; padding: 0; color: var(--muted); text-decoration: underline; font-size: 12px; }
   .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
   .card { text-align: left; padding: 8px 10px; border: 1px solid var(--border); background: transparent; color: inherit; }
@@ -149,7 +154,10 @@ export function panelHtml(): string {
   <div class="foot">
     <div class="row"><button class="mode sel" data-mode="say">Talk to interviewer</button><button class="mode" data-mode="think">Think aloud (notes)</button></div>
     <div class="row" style="flex-wrap:nowrap"><label for="composer" style="position:absolute;left:-9999px">Message</label>
-      <input type="text" id="composer" placeholder="Ask or answer the interviewer..."><button class="ghost" id="send">Send</button></div>
+      <input type="text" id="composer" placeholder="Ask or answer the interviewer...">
+      <button class="ghost" id="mic" title="Speak instead of typing" aria-label="Speak instead of typing"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M8 10a2.5 2.5 0 0 0 2.5-2.5v-4a2.5 2.5 0 0 0-5 0v4A2.5 2.5 0 0 0 8 10zm4.5-2.5a.5.5 0 0 0-1 0 3.5 3.5 0 0 1-7 0 .5.5 0 0 0-1 0 4.5 4.5 0 0 0 4 4.47V14H6a.5.5 0 0 0 0 1h4a.5.5 0 0 0 0-1H8.5v-2.03a4.5 4.5 0 0 0 4-4.47z"/></svg></button>
+      <button class="ghost" id="send">Send</button></div>
+    <div id="voiceTip" role="status"></div>
     <div class="row">
       <button class="ghost" id="tests">Run tests<span class="badge" id="testsBadge">-</span></button>
       <button class="ghost" id="hint">Hint<span class="badge" id="hintBadge">0/4</span></button>
@@ -197,7 +205,12 @@ export function panelHtml(): string {
   let langs = null, preview = null, lastSpec = null, state = null, receivedAt = 0, mode = 'say', notes = '', paused = false, lastCard = null, testsTotal = null;
 
   function persist() { vscode.setState({ setup }); }
-  function show(id) { for (const s of document.querySelectorAll('.screen')) s.classList.toggle('on', s.id === id); }
+  function show(id) {
+    for (const s of document.querySelectorAll('.screen')) s.classList.toggle('on', s.id === id);
+    // The pause screen sits over the interview only; leaving the interview (save for later, scorecard) must
+    // never leave it covering the next screen.
+    if (id !== 'interview') { paused = false; $('pause').style.display = 'none'; }
+  }
   function chips(el, items, isSel, onPick, cls = 'chip') {
     el.innerHTML = '';
     for (const it of items) {
@@ -279,6 +292,13 @@ export function panelHtml(): string {
     else { add('me think', 'You (thinking aloud)', t); notes += (notes ? '\\n' : '') + t; send('notes', { text: notes }); }
   }
   $('composer').addEventListener('keydown', e => { if (e.key === 'Enter') submit(); });
+  // ---- voice ----
+  let listening = false;
+  const tip = (t) => { $('voiceTip').textContent = t || ''; $('voiceTip').style.display = t ? 'block' : 'none'; };
+  $('mic').onclick = () => {
+    if (listening) send('voiceStop');
+    else send('voiceStart', { mode });
+  };
   $('send').onclick = submit;
   $('tests').onclick = () => send('runTests');
   $('hint').onclick = () => send('acceptHint');
@@ -371,6 +391,23 @@ export function panelHtml(): string {
         break;
       case 'offer': $('offerText').textContent = ev.detail + '. Want a ' + ev.next_level + ' hint?'; $('offer').style.display = 'block'; break;
       case 'scorecard': setPaused(false); renderScore(ev.card); break;
+      case 'voice':
+        listening = ev.state === 'listening' || ev.state === 'silent';
+        $('mic').classList.toggle('rec', listening);
+        $('mic').title = listening ? 'Stop and send' : 'Speak instead of typing';
+        if (ev.state === 'listening') tip(ev.mode === 'think'
+          ? 'Listening. Think out loud: each pause adds what you said to your notes. Click the mic to stop.'
+          : 'Listening. Speak, then click the mic to send.');
+        else if (ev.state === 'silent') tip("Not hearing anything? Voice uses VS Code's dictation: on first use VS Code may ask to download its speech model, or to install the free “VS Code Speech” extension. You can also type in the “Speak here” editor.");
+        else if (ev.state === 'unavailable') tip("Voice input isn't available in this VS Code: install the free “VS Code Speech” extension, or type instead.");
+        else tip('');
+        break;
+      case 'voiceText': if (mode === 'say') $('composer').value = ev.text; break;
+      case 'voiceDone': {
+        const was = mode; mode = ev.mode; $('composer').value = ev.text; submit(); mode = was;
+        if (ev.live) tip('Added to your notes. Keep talking, or click the mic to stop.');
+        break;
+      }
       case 'error': add('err', 'Error', ev.text); if (!$('interview').classList.contains('on')) { show('setup'); $('summary').textContent = ev.text; } break;
       case 'showSetup': show('setup'); break;
       case 'saved': renderSaved(ev.summary); break;

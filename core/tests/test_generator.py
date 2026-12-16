@@ -98,7 +98,7 @@ import shutil
 import subprocess
 
 from mockinterviewer.content import generator as gen
-from mockinterviewer.content.cpp_scaffold import FILES as CPP_FILES
+from mockinterviewer.content.scaffolds import CPP_FILES
 
 CPP_HEADER = "#pragma once\n#include <vector>\nint total(const std::vector<int>& v);\n"
 CPP_STUB = '#include "total.h"\nint total(const std::vector<int>&) { return -1; }\n'
@@ -178,3 +178,14 @@ def test_cpp_compile_error_is_reported_with_the_error_line():
     gen.apply_scaffold(d, "C++")
     [problem] = gen.validate_with_tests(d, Spec(kind="coding", language="C++"), lambda *a: None)
     assert problem.startswith("The starter code did not compile") and "error" in problem.split("End of the output")[0]
+
+
+def test_code_review_question_is_written_without_reference_files(tmp_path):
+    # Found with a real model: a review has no solution files, and saving its record crashed.
+    review = {"title": "Review: user endpoints", "summary": "Review a PR.", "statement": "# Review",
+              "starter_files": {"PR.diff": "--- a/x\n+++ b/x\n", "CONTEXT.md": "ctx", "REVIEW.md": ""},
+              "solution_files": {}, "issues": ["SQL injection", "Leaks password hash", "Swallows errors"]}
+    g = generate(FakeLLM([Completion(json.dumps(review))]), Spec(kind="review", language="TypeScript"),
+                 tmp_path / "ws", tmp_path / "data")
+    assert list((tmp_path / "data" / "generated").glob("*/challenge.json"))
+    assert "+ SQL injection" in g.challenge.answer_diff

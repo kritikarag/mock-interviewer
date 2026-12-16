@@ -44,7 +44,7 @@ def detect_command(folder: Path) -> str | None:
     if (folder / "Cargo.toml").exists():
         return "cargo test"
     if (folder / "pom.xml").exists():
-        return "mvn -q test" if not (folder / "mvnw").exists() else "./mvnw -q test"
+        return "mvn -B -ntp test" if not (folder / "mvnw").exists() else "./mvnw -B -ntp test"
     if (folder / "build.gradle").exists() or (folder / "build.gradle.kts").exists():
         return "./gradlew test" if (folder / "gradlew").exists() else "gradle test"
     if any(folder.glob("*.sln")) or any(folder.glob("*.csproj")):
@@ -115,6 +115,18 @@ def _dotnet(out: str) -> tuple[int, int] | None:
     return (int(m.group(2)), int(m.group(1))) if m else None
 
 
+def _checks(out: str) -> tuple[int, int] | None:
+    # Generated C++ challenges: each test program ends with "7/9 checks passed" (tests/check.h). Add them up,
+    # so progress is counted per check rather than per test program.
+    rows = re.findall(r"^(?:\d+: )?(\d+)/(\d+) checks passed", out, re.M)
+    if not rows:
+        return None
+    passed, total = sum(int(p) for p, _ in rows), sum(int(t) for _, t in rows)
+    crashed = _ctest(out)
+    extra = max(0, (crashed[1] if crashed else 0) - sum(1 for p, t in rows if p != t))
+    return passed, total - passed + extra  # a program that crashed before its summary still counts as a failure
+
+
 def _ctest(out: str) -> tuple[int, int] | None:
     # "75% tests passed, 1 tests failed out of 4"
     m = re.search(r"tests passed, (\d+) tests failed out of (\d+)", out)
@@ -146,7 +158,7 @@ def _generic(out: str) -> tuple[int, int] | None:
 
 # Most specific first: the generic "N passed / N failed" pattern would misread
 # the Gradle and Cargo summaries.
-_PARSERS = [_cargo, _go, _maven, _gradle, _dotnet, _ctest, _unittest, _node, _generic]
+_PARSERS = [_cargo, _go, _maven, _gradle, _dotnet, _checks, _ctest, _unittest, _node, _generic]
 
 
 def _counts(output: str) -> tuple[int, int]:

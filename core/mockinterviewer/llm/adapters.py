@@ -20,12 +20,16 @@ from .base import AssistantMsg, Completion, Msg, ToolCall, ToolResultsMsg, ToolS
 
 
 class AnthropicClient:
-    def __init__(self, model: str = "claude-sonnet-5-5", api_key: str | None = None, max_tokens: int = 2048):
+    def __init__(self, model: str = "claude-sonnet-5-5", api_key: str | None = None, max_tokens: int = 2048,
+                 thinking: dict | None = None):
         import anthropic  # imported lazily so the package works without it installed
 
         self._client = anthropic.Anthropic(api_key=api_key or os.environ.get("ANTHROPIC_API_KEY"))
         self.model = model
         self.max_tokens = max_tokens
+        # This adapter replays only text and tool calls, never thinking blocks. Models that think by default
+        # (Sonnet 5.5, Haiku 5.5) are therefore asked not to, so a replayed history is always complete.
+        self.thinking = thinking if thinking is not None else default_thinking(model)
         self.label = f"{model} (anthropic)"
 
     def complete(self, system: str, messages: list[Msg], tools: list[ToolSpec] | None = None) -> Completion:
@@ -48,12 +52,25 @@ class AnthropicClient:
         kwargs = {}
         if tools:
             kwargs["tools"] = [{"name": t.name, "description": t.description, "input_schema": t.input_schema} for t in tools]
+        if self.thinking:
+            kwargs["thinking"] = self.thinking
         resp = self._client.messages.create(
             model=self.model, max_tokens=self.max_tokens, system=system, messages=wire, **kwargs
         )
+        if resp.stop_reason == "refusal":
+            raise RuntimeError("The model declined this request. Try again, or change the topic.")
         text = "".join(b.text for b in resp.content if b.type == "text")
         calls = [ToolCall(b.id, b.name, dict(b.input)) for b in resp.content if b.type == "tool_use"]
         return Completion(text, calls)
+
+
+def default_thinking(model: str) -> dict | None:
+    """Thinking settings that keep a text-and-tools-only history valid on each Claude model."""
+    if model.startswith("claude-sonnet-5-5"):
+        return {"type": "between_tools"}
+    if model.startswith("claude-haiku-5-5"):
+        return {"type": "disabled"}
+    return None
 
 
 class OpenAICompatClient:

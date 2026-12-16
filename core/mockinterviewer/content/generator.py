@@ -233,7 +233,7 @@ def build_prompt(spec: Spec) -> str:
     else:
         lines.append(f"Language of the code in the diff: {spec.language}.")
     if spec.focus:
-        lines.append(f"The candidate wants to practise this: {spec.focus}. Make the challenge exercise it.")
+        lines.append(f"The candidate wants to practise this: {spec.focus.rstrip('. ')}. Make the challenge exercise it.")
     if spec.gaps:
         lines.append("The candidate's recurring weak spots (design so these come up naturally): " + ", ".join(spec.gaps))
     if spec.avoid_titles:

@@ -40,6 +40,7 @@ export function activate(ctx: vscode.ExtensionContext) {
         active = undefined;
         setContext(false, false);
         status.hide();
+        post({ type: 'saved', summary: null });  // grading deletes the save point
         vscode.window.showTextDocument(vscode.Uri.file(ev.path), { viewColumn: vscode.ViewColumn.Beside });
       }
     });
@@ -69,9 +70,7 @@ export function activate(ctx: vscode.ExtensionContext) {
   const startInterview = async (m: any) => {
     const c = await ensureCore();
     const cfg = vscode.workspace.getConfiguration('mockInterviewer');
-    const files: string[] = m.preview?.files ?? [];
-    const main = files.find((f) => !/test|\.md$|\.json$|\.toml$|\.xml$|\.mod$|CMakeLists/i.test(f)) ?? files.find((f) => f !== 'PROBLEM.md');
-    active = { folder: m.preview.folder, files: ['PROBLEM.md', ...(main ? [main] : [])] };
+    active = { folder: m.preview.folder, files: filesToOpen(m.preview?.files ?? []) };
     post({ type: 'reset', title: m.preview.title });
     paused = false;
     setContext(true, false);
@@ -82,6 +81,39 @@ export function activate(ctx: vscode.ExtensionContext) {
       stuckMinutes: cfg.get('stuckMinutes'),
       style: m.style ?? cfg.get('style'),
     });
+    stopTicker();
+    ticker = setInterval(() => c.request('session.tick').catch(() => undefined), 15_000);
+  };
+
+  const endLocalSession = () => {
+    stopTicker();
+    active = undefined;
+    paused = false;
+    setContext(false, false);
+    status.hide();
+  };
+
+  const saveForLater = async () => {
+    const saved = await call('session.saveForLater');
+    if (!saved) return;
+    await hideChallengeFiles();
+    endLocalSession();
+    post({ type: 'saved', summary: saved });
+    post({ type: 'showSetup' });
+    vscode.window.showInformationMessage('Interview saved. Resume it from the Mock Interviewer panel whenever you like.');
+  };
+
+  const resumeSaved = async () => {
+    const saved: any = await call('saved.get');
+    if (!saved) { post({ type: 'saved', summary: null }); return; }
+    active = { folder: saved.folder, files: filesToOpen(saved.files) };
+    paused = true;  // it comes back paused; the files open when you press Resume
+    setContext(true, true);
+    post({ type: 'reset', title: saved.title });
+    const res = await call('session.resumeSaved');
+    if (!res) { endLocalSession(); post({ type: 'showSetup' }); return; }
+    post({ type: 'saved', summary: null });
+    const c = await ensureCore();
     stopTicker();
     ticker = setInterval(() => c.request('session.tick').catch(() => undefined), 15_000);
   };
@@ -107,8 +139,12 @@ export function activate(ctx: vscode.ExtensionContext) {
             case 'ready': {
               const list = await call('languages.list');
               if (list) post({ type: 'languages', list });
+              post({ type: 'saved', summary: await call('saved.get') });
               return;
             }
+            case 'saveForLater': return saveForLater();
+            case 'resumeSaved': return resumeSaved();
+            case 'discardSaved': await call('saved.discard'); post({ type: 'saved', summary: null }); return;
             case 'generate': return generate(m.spec);
             case 'startInterview':
               try { return await startInterview(m); } catch (e: any) { post({ type: 'error', text: String(e?.message ?? e) }); return; }
@@ -150,6 +186,14 @@ export function activate(ctx: vscode.ExtensionContext) {
       }
     }),
   );
+}
+
+// PROBLEM.md plus the main file to edit (the first one that isn't a test, doc or build file).
+function filesToOpen(files: string[]): string[] {
+  if (files.includes('PR.diff')) return ['PROBLEM.md', 'PR.diff', ...(files.includes('REVIEW.md') ? ['REVIEW.md'] : [])];
+  const main = files.find((f) => !/test|\.md$|\.json$|\.toml$|\.xml$|\.mod$|CMakeLists|\.diff$/i.test(f))
+    ?? files.find((f) => f !== 'PROBLEM.md');
+  return ['PROBLEM.md', ...(main ? [main] : [])];
 }
 
 function setContext(isActive: boolean, isPaused: boolean) {

@@ -99,6 +99,11 @@ export function panelHtml(): string {
 <body>
 
 <section id="setup" class="screen on" aria-label="New interview">
+  <div class="box" id="savedCard" style="display:none;border-color:var(--tint-border);background:var(--tint)">
+    <div class="muted" style="font-size:11px;letter-spacing:.06em;text-transform:uppercase">Saved interview</div>
+    <div style="font-weight:600;margin-top:3px" id="savedTitle"></div><div class="sub" id="savedMeta"></div>
+    <div class="row" style="margin-top:8px"><button class="primary" id="resumeSaved">Resume interview</button><button class="ghost" id="discardSaved">Discard</button></div>
+  </div>
   <div><h1>New interview</h1><p class="sub">Pick what to practise. A fresh question is generated and checked for you.</p></div>
   <div><h2>Challenge type</h2><div class="grid2" id="types"></div></div>
   <div><h2>Topics <span class="muted" style="font-weight:400">(pick up to 3)</span></h2><div class="chips" id="topics"></div>
@@ -169,7 +174,9 @@ export function panelHtml(): string {
   <h2>Interview paused</h2>
   <p class="sub" style="font-size:12.5px">The clock is stopped at <b id="pauseClock"></b>. The interviewer stays quiet and your challenge files are closed until you resume. Pauses are listed on the scorecard but not penalised.</p>
   <button class="primary" id="resume" style="min-height:42px;font-size:14px">Resume</button>
+  <button class="ghost" id="saveLater">Save and finish later</button>
   <button class="ghost" id="pauseEnd">End and grade</button>
+  <p class="sub">Saved interviews can be resumed from the setup screen, even after you close VS Code.</p>
 </div></div>
 
 <script>
@@ -278,6 +285,16 @@ export function panelHtml(): string {
   $('next').onclick = () => { if (isLastStage()) send('end'); else send('nextStage'); };
   $('pauseBtn').onclick = $('pauseLink').onclick = () => send('pause');
   $('resume').onclick = () => send('resume');
+  $('saveLater').onclick = () => send('saveForLater');
+  $('resumeSaved').onclick = () => send('resumeSaved');
+  $('discardSaved').onclick = () => send('discardSaved');
+  function renderSaved(sv) {
+    $('savedCard').style.display = sv ? '' : 'none';
+    if (!sv) return;
+    $('savedTitle').textContent = sv.title;
+    const when = new Date(sv.saved_at * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+    $('savedMeta').textContent = typeLabel(sv.kind) + (sv.language ? ' · ' + sv.language : '') + ' · ' + mmss(sv.elapsed_s) + ' done · saved ' + when;
+  }
   $('endLink').onclick = $('pauseEnd').onclick = () => send('end');
   $('offerYes').onclick = () => { $('offer').style.display = 'none'; send('acceptHint'); };
   $('offerNo').onclick = () => { $('offer').style.display = 'none'; send('declineOffer'); };
@@ -356,6 +373,14 @@ export function panelHtml(): string {
       case 'scorecard': setPaused(false); renderScore(ev.card); break;
       case 'error': add('err', 'Error', ev.text); if (!$('interview').classList.contains('on')) { show('setup'); $('summary').textContent = ev.text; } break;
       case 'showSetup': show('setup'); break;
+      case 'saved': renderSaved(ev.summary); break;
+      case 'history':
+        for (const c of ev.chat || []) {
+          if (c.who === 'interviewer') add('', 'Interviewer', c.text);
+          else if (c.who === 'candidate') add('me', 'You', c.text);
+          else if (c.who === 'hint') add('hint', 'Hint · ' + c.level, c.text);
+        }
+        break;
     }
   });
   renderSetup();

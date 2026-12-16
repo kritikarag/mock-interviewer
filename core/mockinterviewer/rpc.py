@@ -28,6 +28,7 @@ from typing import Any, Callable
 from .content.bughunt import list_challenges, load_challenge
 from .content.generator import Generated, Spec, available_languages, generate
 from .llm.base import AssistantMsg, Completion, Msg, ToolCall, ToolResultsMsg, ToolSpec, UserMsg
+from .saved import discard as discard_saved, restore, summary as saved_summary
 from .session import DATA_DIR, Session
 
 
@@ -167,7 +168,26 @@ def main() -> None:
         return {"challenge": ch.title, "folder": str(ch.folder), "hasAnswerKey": ch.answer_diff is not None,
                 "format": s.format.kind}
 
+    def save_for_later(p: dict) -> dict:
+        res = current().save_for_later()
+        state["session"] = None
+        return res
+
+    def resume_saved(p: dict) -> dict:
+        s, data = restore(DATA_DIR, BridgeClient(peer, "interviewer"), BridgeClient(peer, "grader"),
+                          lambda ev: peer.notify("event", ev))
+        state["session"] = s
+        cur = s.clock.current.stage
+        s.emit({"type": "history", "chat": s.chat})
+        s.emit({"type": "state", "state": s.state(), "model": s.interviewer_label})
+        s.emit({"type": "message", "text": f"Welcome back. You were in '{cur.name}'. The clock starts again when you resume."})
+        return {"challenge": s.challenge.title, "folder": str(s.challenge.folder), "files": data["files"], "format": s.format.kind}
+
     peer.on("languages.list", lambda p: available_languages())
+    peer.on("saved.get", lambda p: saved_summary(DATA_DIR))
+    peer.on("saved.discard", lambda p: discard_saved(DATA_DIR))
+    peer.on("session.saveForLater", save_for_later)
+    peer.on("session.resumeSaved", resume_saved)
     peer.on("challenge.generate", gen)
     peer.on("challenges.list", lambda p: [str(x) for x in list_challenges(Path(p["repoRoot"]))])
     peer.on("session.start", start)

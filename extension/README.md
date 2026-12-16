@@ -4,7 +4,7 @@ Practise coding interviews inside VS Code with an AI interviewer that writes the
 
 - **A fresh question every time.** Pick a challenge type (practical coding, algorithms, debugging or code review), up to three topics or your own, a language, difficulty and length. The agent writes the problem, starter code and tests, then checks them before you see anything: the tests must fail on the starter code and pass on a hidden reference solution.
 - **Timed stages.** Clarify, plan, implement, test, explain (each type has its own). Going over budget is flagged, never cut off.
-- **Pause and resume.** Pause any time from the panel, the status bar or Ctrl+Alt+P (Cmd+Alt+P on Mac). The clock stops, the interviewer goes quiet and your challenge files close until you resume. Paused time never counts.
+- **Pause and resume.** Pause any time from the panel, the status bar or Ctrl+Alt+P (Cmd+Alt+P on Mac). The clock stops, the interviewer goes quiet and your challenge files close until you resume. Paused time never counts. From the pause screen, **Save and finish later** keeps the whole interview (clock, chat, notes, hints) on disk; resume it from the setup screen, even after closing VS Code.
 - **Think aloud.** Switch the message box to "Think aloud" to write notes the interviewer reads, or talk to it directly.
 - **Hints when you're stuck.** After 10 minutes without progress, or the same test failure three times, it offers a hint. Hints go one level at a time: a nudge, the concept, the approach, then the exact line.
 - **A graded scorecard.** A separate model scores you on the round's rubric with evidence for each score, tracks recurring gaps across sessions, and can write your next question to target your weakest one.

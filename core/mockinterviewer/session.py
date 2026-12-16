@@ -57,6 +57,7 @@ class Session:
         self.format: Format = get_format(challenge.kind, minutes)
         self.now = clock
         self.data_dir = data_dir
+        self.minutes, self.style, self.stuck_minutes = minutes, style, stuck_minutes
 
         t0 = self.now()
         self.clock = SessionClock(self.format.stages, started_at=t0)
@@ -128,7 +129,22 @@ class Session:
         with self._lock:
             if self.ended or not self.clock.pause(self.now()):
                 return
+            # Every pause is also a save point, so closing VS Code while paused loses nothing.
+            from .saved import save
+            try:
+                save(self)
+            except OSError as e:
+                self.emit({"type": "error", "text": f"Couldn't save the session: {e}"})
         self.emit({"type": "state", "state": self.state()})
+
+    def save_for_later(self) -> dict:
+        """Pause, write everything to disk, and stop this session. `saved.restore` brings it back."""
+        from .saved import save, summary
+        with self._lock:
+            self.clock.pause(self.now())
+            path = save(self)
+            self.ended = True
+        return {"path": str(path), **summary(self.data_dir)}
 
     def resume(self) -> None:
         with self._lock:
@@ -209,6 +225,8 @@ class Session:
         evidence = self._evidence()
         card = grade(self.grader_llm, evidence, self.format.rubric)
         path = self._save(card, evidence)
+        from .saved import discard
+        discard(self.data_dir)  # a finished interview can't be resumed
         self.emit({"type": "scorecard", "card": card, "path": str(path)})
         return card
 

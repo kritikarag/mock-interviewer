@@ -9,6 +9,9 @@ from __future__ import annotations
 from ..engine.clock import Stage
 
 MIN = 60
+KIND = "debugging"
+LABEL = "Debugging"
+USES_TESTS = True
 
 STAGES = [
     Stage("understand", "Understand and reproduce", 5 * MIN,

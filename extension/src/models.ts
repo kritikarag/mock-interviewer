@@ -3,8 +3,9 @@
 // OpenAI, Gemini, Azure...), custom endpoints, local models, provider extensions.
 import * as vscode from 'vscode';
 
-type Role = 'interviewer' | 'grader';
-const key = (role: Role) => `mockInterviewer.model.${role}`;
+type Role = 'interviewer' | 'grader' | 'generator';
+// The generator writes whole challenges in one go, so it shares the grader's (strongest) model.
+const key = (role: Role) => `mockInterviewer.model.${role === 'generator' ? 'grader' : role}`;
 
 async function resolve(ctx: vscode.ExtensionContext, role: Role): Promise<vscode.LanguageModelChat> {
   const all = await vscode.lm.selectChatModels();
@@ -37,7 +38,7 @@ function toMessages(system: string, wire: any[]): vscode.LanguageModelChatMessag
 export async function complete(ctx: vscode.ExtensionContext, p: any) {
   const model = await resolve(ctx, p.role);
   const response = await model.sendRequest(toMessages(p.system, p.messages), {
-    justification: 'Mock Interviewer uses a language model to run your interview and grade it.',
+    justification: 'Mock Interviewer uses a language model to write your question, run your interview and grade it.',
     tools: p.tools?.length ? p.tools : undefined,
   });
   let text = '';
@@ -61,7 +62,7 @@ export async function pickModel(ctx: vscode.ExtensionContext) {
   const role = await vscode.window.showQuickPick(
     [
       { label: 'Interviewer', description: 'Called often during the session; a fast model is fine', role: 'interviewer' as Role },
-      { label: 'Grader', description: 'Called once at the end; use your strongest model', role: 'grader' as Role },
+      { label: 'Grader and question writer', description: 'Writes each question and grades you at the end; use your strongest model', role: 'grader' as Role },
     ],
     { placeHolder: 'Choose a model for which role?' },
   );

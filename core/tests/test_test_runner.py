@@ -70,6 +70,10 @@ DOTNET_MTP = "Test run summary: Failed!\n  total: 3\n  failed: 1\n  succeeded: 2
     ("===== 3 passed, 1 failed in 0.12s =====", (3, 1)),                # pytest
     ("Tests:       1 failed, 3 passed, 4 total", (3, 1)),              # jest
     ("75% tests passed, 1 tests failed out of 4", (3, 1)),             # ctest
+    ("test_a ... ok\nFAIL: test_b\n----\nRan 4 tests in 0.002s\n\nFAILED (failures=1, errors=1)", (2, 2)),  # unittest
+    ("Ran 3 tests in 0.001s\n\nOK", (3, 0)),                                                # unittest, green
+    ("# tests 4\n# suites 0\n# pass 3\n# fail 1", (3, 1)),                                  # node --test (TAP)
+    ("ℹ tests 4\nℹ pass 4\nℹ fail 0", (4, 0)),                                             # node --test (spec)
     ("nothing useful here", (0, 0)),
 ])
 def test_counts_passes_and_failures(output, expected):

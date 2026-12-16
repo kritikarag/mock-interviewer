@@ -1,6 +1,7 @@
 // The thin VS Code shell. All interview logic lives in Python (../core).
 // This file only: starts the Python core, forwards UI actions to it, shows its
-// events, and answers its model requests through vscode.lm.
+// events, opens and closes the challenge files, and answers the core's model
+// requests through vscode.lm.
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { complete, pickModel } from './models';
@@ -11,6 +12,8 @@ import { PythonCore } from './rpc';
 let core: PythonCore | undefined;
 let view: vscode.WebviewView | undefined;
 let ticker: NodeJS.Timeout | undefined;
+let active: { folder: string; files: string[] } | undefined;
+let paused = false;
 const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
 
 export function activate(ctx: vscode.ExtensionContext) {
@@ -30,14 +33,97 @@ export function activate(ctx: vscode.ExtensionContext) {
     core.on('llm.complete', (p) => complete(ctx, p));
     core.on('event', (ev) => {
       post(ev);
-      if (ev.type === 'state') updateStatus(ev.state);
+      if (ev.type === 'state') onState(ev.state);
       if (ev.type === 'offer') status.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
       if (ev.type === 'scorecard') {
         stopTicker();
+        active = undefined;
+        setContext(false, false);
+        status.hide();
+        post({ type: 'saved', summary: null });  // grading deletes the save point
         vscode.window.showTextDocument(vscode.Uri.file(ev.path), { viewColumn: vscode.ViewColumn.Beside });
       }
     });
     return core;
+  };
+
+  const onState = (state: any) => {
+    updateStatus(state);
+    if (!!state.paused !== paused) {
+      paused = !!state.paused;
+      setContext(true, paused);
+      paused ? hideChallengeFiles() : showChallengeFiles();
+    }
+  };
+
+  const generate = async (spec: any) => {
+    try {
+      const c = await ensureCore();
+      const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+      const preview = await c.request('challenge.generate', { ...spec, workspaceRoot });
+      post({ type: 'preview', preview });
+    } catch (e: any) {
+      post({ type: 'genError', text: String(e?.message ?? e) });
+    }
+  };
+
+  const startInterview = async (m: any) => {
+    const c = await ensureCore();
+    const cfg = vscode.workspace.getConfiguration('mockInterviewer');
+    active = { folder: m.preview.folder, files: filesToOpen(m.preview?.files ?? []) };
+    post({ type: 'reset', title: m.preview.title });
+    paused = false;
+    setContext(true, false);
+    await showChallengeFiles();
+    await c.request('session.start', {
+      generatedId: m.id,
+      testCommand: cfg.get('testCommand'),
+      stuckMinutes: cfg.get('stuckMinutes'),
+      style: m.style ?? cfg.get('style'),
+    });
+    stopTicker();
+    ticker = setInterval(() => c.request('session.tick').catch(() => undefined), 15_000);
+  };
+
+  const endLocalSession = () => {
+    stopTicker();
+    active = undefined;
+    paused = false;
+    setContext(false, false);
+    status.hide();
+  };
+
+  const saveForLater = async () => {
+    const saved = await call('session.saveForLater');
+    if (!saved) return;
+    await hideChallengeFiles();
+    endLocalSession();
+    post({ type: 'saved', summary: saved });
+    post({ type: 'showSetup' });
+    vscode.window.showInformationMessage('Interview saved. Resume it from the Mock Interviewer panel whenever you like.');
+  };
+
+  const resumeSaved = async () => {
+    const saved: any = await call('saved.get');
+    if (!saved) { post({ type: 'saved', summary: null }); return; }
+    active = { folder: saved.folder, files: filesToOpen(saved.files) };
+    paused = true;  // it comes back paused; the files open when you press Resume
+    setContext(true, true);
+    post({ type: 'reset', title: saved.title });
+    const res = await call('session.resumeSaved');
+    if (!res) { endLocalSession(); post({ type: 'showSetup' }); return; }
+    post({ type: 'saved', summary: null });
+    const c = await ensureCore();
+    stopTicker();
+    ticker = setInterval(() => c.request('session.tick').catch(() => undefined), 15_000);
+  };
+
+  const call = async (method: string, params: object = {}) => {
+    try {
+      return await (await ensureCore()).request(method, params);
+    } catch (e: any) {
+      post({ type: 'error', text: String(e?.message ?? e) });
+    }
   };
 
   ctx.subscriptions.push(
@@ -49,52 +135,46 @@ export function activate(ctx: vscode.ExtensionContext) {
         v.webview.options = { enableScripts: true };
         v.webview.html = panelHtml();
         v.webview.onDidReceiveMessage(async (m) => {
-          if (m.type === 'start') return vscode.commands.executeCommand('mockInterviewer.start');
-          if (m.type === 'end') return vscode.commands.executeCommand('mockInterviewer.end');
-          try {
-            const c = await ensureCore();
-            switch (m.type) {
-              case 'message': return await c.request('session.message', { text: m.text });
-              case 'notes': return await c.request('session.notes', { text: m.text });
-              case 'acceptHint': status.backgroundColor = undefined; return await c.request('session.acceptHint');
-              case 'declineOffer': status.backgroundColor = undefined; return await c.request('session.declineOffer');
-              case 'runTests': return await c.request('session.runTests');
-              case 'nextStage': return await c.request('session.nextStage');
+          switch (m.type) {
+            case 'ready': {
+              const list = await call('languages.list');
+              if (list) post({ type: 'languages', list });
+              post({ type: 'saved', summary: await call('saved.get') });
+              return;
             }
-          } catch (e: any) {
-            post({ type: 'error', text: String(e?.message ?? e) });
+            case 'saveForLater': return saveForLater();
+            case 'resumeSaved': return resumeSaved();
+            case 'discardSaved': await call('saved.discard'); post({ type: 'saved', summary: null }); return;
+            case 'generate': return generate(m.spec);
+            case 'startInterview':
+              try { return await startInterview(m); } catch (e: any) { post({ type: 'error', text: String(e?.message ?? e) }); return; }
+            case 'end': return vscode.commands.executeCommand('mockInterviewer.end');
+            case 'pause': return call('session.pause');
+            case 'resume': return call('session.resume');
+            case 'message': return call('session.message', { text: m.text });
+            case 'notes': return call('session.notes', { text: m.text });
+            case 'acceptHint': status.backgroundColor = undefined; return call('session.acceptHint');
+            case 'declineOffer': status.backgroundColor = undefined; return call('session.declineOffer');
+            case 'runTests': return call('session.runTests');
+            case 'nextStage': return call('session.nextStage');
           }
         });
       },
-    }),
+    }, { webviewOptions: { retainContextWhenHidden: true } }),
 
     vscode.commands.registerCommand('mockInterviewer.pickModel', () => pickModel(ctx)),
 
     vscode.commands.registerCommand('mockInterviewer.start', async () => {
-      const repo = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
-      if (!repo) return vscode.window.showWarningMessage('Open your bug-hunt repo folder first.');
-      const c = await ensureCore().catch(() => undefined);
-      if (!c) return; // the user has already been shown how to fix Python
-      const folders: string[] = await c.request('challenges.list', { repoRoot: repo });
-      const pick = await vscode.window.showQuickPick(
-        folders.map((f, i) => ({ label: path.basename(f), description: i === 0 ? 'most recent' : '', f })),
-        { placeHolder: 'Which challenge?' },
-      );
-      if (!pick) return;
       await vscode.commands.executeCommand('mockInterviewer.panel.focus');
-      const cfg = vscode.workspace.getConfiguration('mockInterviewer');
-      post({ type: 'reset' });
-      const res: any = await c.request('session.start', {
-        repoRoot: repo,
-        folder: pick.f,
-        testCommand: cfg.get('testCommand'),
-        answerBranch: cfg.get('answerKeyBranch'),
-        stuckMinutes: cfg.get('stuckMinutes'),
-        style: cfg.get('style'),
-      });
-      if (!res.hasAnswerKey) vscode.window.showInformationMessage('No answer-key branch found; grading will rely on tests and reasoning.');
-      stopTicker();
-      ticker = setInterval(() => c.request('session.tick').catch(() => undefined), 15_000);
+      if (!active) post({ type: 'showSetup' });
+    }),
+
+    vscode.commands.registerCommand('mockInterviewer.togglePause', () => {
+      if (active) return call(paused ? 'session.resume' : 'session.pause');
+    }),
+
+    vscode.commands.registerCommand('mockInterviewer.runTests', () => {
+      if (active && !paused) return call('session.runTests');
     }),
 
     vscode.commands.registerCommand('mockInterviewer.end', async () => {
@@ -108,11 +188,52 @@ export function activate(ctx: vscode.ExtensionContext) {
   );
 }
 
+// PROBLEM.md plus the main file to edit (the first one that isn't a test, doc or build file).
+function filesToOpen(files: string[]): string[] {
+  if (files.includes('PR.diff')) return ['PROBLEM.md', 'PR.diff', ...(files.includes('REVIEW.md') ? ['REVIEW.md'] : [])];
+  const main = files.find((f) => !/test|\.md$|\.json$|\.toml$|\.xml$|\.mod$|CMakeLists|\.diff$/i.test(f))
+    ?? files.find((f) => f !== 'PROBLEM.md');
+  return ['PROBLEM.md', ...(main ? [main] : [])];
+}
+
+function setContext(isActive: boolean, isPaused: boolean) {
+  vscode.commands.executeCommand('setContext', 'mockInterviewer.active', isActive);
+  vscode.commands.executeCommand('setContext', 'mockInterviewer.paused', isPaused);
+}
+
+// While paused, the challenge's files are saved and closed so a pause can't be used as extra thinking time.
+async function hideChallengeFiles() {
+  if (!active) return;
+  await vscode.workspace.saveAll(false);
+  const root = path.resolve(active.folder) + path.sep;
+  const tabs = vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((t) => {
+    const uri = (t.input as any)?.uri as vscode.Uri | undefined;
+    return uri?.scheme === 'file' && path.resolve(uri.fsPath).startsWith(root);
+  });
+  if (tabs.length) await vscode.window.tabGroups.close(tabs, true);
+}
+
+async function showChallengeFiles() {
+  if (!active) return;
+  for (const [i, rel] of active.files.entries()) {
+    const uri = vscode.Uri.file(path.join(active.folder, rel));
+    try {
+      await vscode.window.showTextDocument(uri, { preview: false, preserveFocus: i < active.files.length - 1 });
+    } catch {
+      /* a file the generator didn't create: skip it */
+    }
+  }
+}
+
 function updateStatus(state: any) {
   const cur = state.stages.find((s: any) => s.id === state.current_stage);
   const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
-  status.text = `$(clock) ${cur.name} ${mmss(cur.elapsed_s)} / ${mmss(cur.budget_s)}`;
-  status.color = cur.overrun_s > 0 ? new vscode.ThemeColor('errorForeground') : undefined;
+  status.text = state.paused
+    ? `$(debug-pause) Interview paused`
+    : `$(clock) ${cur.name} ${mmss(cur.elapsed_s)} / ${mmss(cur.budget_s)}`;
+  status.command = 'mockInterviewer.togglePause';
+  status.tooltip = state.paused ? 'Resume the interview' : 'Pause the interview (Ctrl+Alt+P)';
+  status.color = !state.paused && cur.overrun_s > 0 ? new vscode.ThemeColor('errorForeground') : undefined;
   status.show();
 }
 

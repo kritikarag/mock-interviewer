@@ -1,13 +1,13 @@
 {
   "name": "mock-interviewer",
-  "displayName": "Mock Interviewer",
-  "description": "An agentic mock interviewer: watches you work, asks you to think aloud, offers hints when you're stuck, grades you against a rubric. Agent core in Python.",
-  "version": "0.1.0",
+  "displayName": "Mock Interviewer: AI Coding Interview Practice",
+  "description": "Practise technical interviews in VS Code: an AI interviewer writes a tested question in your language (coding, algorithms, debugging or code review), runs a timed interview you can pause, gives hints when you're stuck, and grades you with evidence.",
+  "version": "0.2.0",
   "publisher": "kritikarag",
   "license": "MIT",
   "icon": "images/icon.png",
   "galleryBanner": {
-    "color": "#1C6657",
+    "color": "#2A1A5E",
     "theme": "dark"
   },
   "repository": {
@@ -22,11 +22,13 @@
   "keywords": [
     "interview",
     "mock interview",
+    "coding interview",
+    "interview practice",
+    "algorithms",
     "debugging",
-    "agent",
+    "code review",
     "ai",
-    "practice",
-    "coding interview"
+    "agent"
   ],
   "engines": {
     "vscode": "^1.104.0"
@@ -41,7 +43,15 @@
     "commands": [
       {
         "command": "mockInterviewer.start",
-        "title": "Mock Interviewer: Start bug hunt round"
+        "title": "Mock Interviewer: New interview"
+      },
+      {
+        "command": "mockInterviewer.togglePause",
+        "title": "Mock Interviewer: Pause or resume"
+      },
+      {
+        "command": "mockInterviewer.runTests",
+        "title": "Mock Interviewer: Run tests"
       },
       {
         "command": "mockInterviewer.end",
@@ -81,12 +91,7 @@
         "mockInterviewer.testCommand": {
           "type": "string",
           "default": "",
-          "description": "Command that runs the challenge's tests, from the challenge folder. Empty = auto-detect."
-        },
-        "mockInterviewer.answerKeyBranch": {
-          "type": "string",
-          "default": "answer-key",
-          "description": "Git branch with the fixes. The interviewer reads it but never shows it to you."
+          "description": "Override the command that runs the challenge's tests, from the challenge folder. Empty = the generated question's own command."
         },
         "mockInterviewer.stuckMinutes": {
           "type": "number",
@@ -102,6 +107,36 @@
           "default": "strict"
         }
       }
+    },
+    "keybindings": [
+      {
+        "command": "mockInterviewer.togglePause",
+        "key": "ctrl+alt+p",
+        "mac": "cmd+alt+p",
+        "when": "mockInterviewer.active"
+      },
+      {
+        "command": "mockInterviewer.runTests",
+        "key": "ctrl+alt+t",
+        "mac": "cmd+alt+t",
+        "when": "mockInterviewer.active && !mockInterviewer.paused"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "mockInterviewer.togglePause",
+          "when": "mockInterviewer.active"
+        },
+        {
+          "command": "mockInterviewer.runTests",
+          "when": "mockInterviewer.active"
+        },
+        {
+          "command": "mockInterviewer.end",
+          "when": "mockInterviewer.active"
+        }
+      ]
     }
   },
   "scripts": {

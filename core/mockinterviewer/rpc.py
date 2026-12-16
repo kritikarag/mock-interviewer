@@ -4,7 +4,7 @@ The extension starts `python -m mockinterviewer.rpc` and exchanges one JSON
 object per line over stdin/stdout, the same pattern language servers use.
 
 Traffic goes both ways:
-- extension -> python requests: session.start, session.message, session.end ...
+- extension -> python requests: challenge.generate, session.start, session.pause, session.end ...
 - python -> extension notifications: "event" (messages, hints, offers, state)
 - python -> extension requests: "llm.complete". The agent asks the extension
   to call whichever model the user picked in VS Code (Copilot, BYOK, local).
@@ -26,8 +26,10 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .content.bughunt import list_challenges, load_challenge
+from .content.generator import Generated, Spec, available_languages, generate
 from .llm.base import AssistantMsg, Completion, Msg, ToolCall, ToolResultsMsg, ToolSpec, UserMsg
-from .session import Session
+from .saved import discard as discard_saved, restore, summary as saved_summary
+from .session import DATA_DIR, Session
 
 
 class RpcPeer:
@@ -117,7 +119,7 @@ class BridgeClient:
 
 def main() -> None:
     peer = RpcPeer()
-    state: dict[str, Session | None] = {"session": None}
+    state: dict = {"session": None, "generated": {}}
 
     def current() -> Session:
         s = state["session"]
@@ -125,24 +127,73 @@ def main() -> None:
             raise RuntimeError("no active session")
         return s
 
+    def top_gaps(limit: int = 3) -> list[str]:
+        p = DATA_DIR / "gap-profile.json"
+        if not p.exists():
+            return []
+        profile = json.loads(p.read_text())
+        return [t for t, _ in sorted(profile.items(), key=lambda kv: -kv[1].get("count", 0))[:limit]]
+
+    def gen(p: dict) -> dict:
+        spec = Spec(
+            kind=p.get("kind", "coding"), language=p.get("language", "Python"),
+            topics=list(p.get("topics") or []), custom_topic=(p.get("customTopic") or "").strip()[:200],
+            difficulty=p.get("difficulty", "medium"), minutes=int(p.get("minutes", 45)),
+            focus=(p.get("focus") or "")[:500], gaps=top_gaps(), avoid_titles=list(p.get("avoid") or [])[:10],
+        )
+        root = Path(p["workspaceRoot"]) if p.get("workspaceRoot") else DATA_DIR / "workspaces"
+        g = generate(BridgeClient(peer, "generator"), spec, root, DATA_DIR,
+                     lambda step, status, detail: peer.notify("event", {"type": "gen", "step": step, "status": status, "detail": detail}))
+        state["generated"][g.id] = g
+        return g.preview()
+
     def start(p: dict) -> dict:
-        repo = Path(p["repoRoot"])
-        folder = Path(p["folder"]) if p.get("folder") else list_challenges(repo)[0]
-        ch = load_challenge(repo, folder, p.get("answerBranch", "answer-key"))
+        if p.get("generatedId"):
+            g: Generated = state["generated"][p["generatedId"]]
+            ch, minutes = g.challenge, g.spec.minutes
+        else:  # the bug-hunt repo flow, still used by the terminal CLI
+            repo = Path(p["repoRoot"])
+            folder = Path(p["folder"]) if p.get("folder") else list_challenges(repo)[0]
+            ch, minutes = load_challenge(repo, folder, p.get("answerBranch", "answer-key")), None
         s = Session(
             ch, BridgeClient(peer, "interviewer"), BridgeClient(peer, "grader"),
             lambda ev: peer.notify("event", ev),
             test_command=p.get("testCommand") or None,
             style=p.get("style", "strict"),
             stuck_minutes=float(p.get("stuckMinutes", 10)),
+            minutes=minutes,
         )
         state["session"] = s
         s.start()
-        return {"challenge": ch.title, "folder": str(folder), "hasAnswerKey": ch.answer_diff is not None}
+        return {"challenge": ch.title, "folder": str(ch.folder), "hasAnswerKey": ch.answer_diff is not None,
+                "format": s.format.kind}
 
+    def save_for_later(p: dict) -> dict:
+        res = current().save_for_later()
+        state["session"] = None
+        return res
+
+    def resume_saved(p: dict) -> dict:
+        s, data = restore(DATA_DIR, BridgeClient(peer, "interviewer"), BridgeClient(peer, "grader"),
+                          lambda ev: peer.notify("event", ev))
+        state["session"] = s
+        cur = s.clock.current.stage
+        s.emit({"type": "history", "chat": s.chat})
+        s.emit({"type": "state", "state": s.state(), "model": s.interviewer_label})
+        s.emit({"type": "message", "text": f"Welcome back. You were in '{cur.name}'. The clock starts again when you resume."})
+        return {"challenge": s.challenge.title, "folder": str(s.challenge.folder), "files": data["files"], "format": s.format.kind}
+
+    peer.on("languages.list", lambda p: available_languages())
+    peer.on("saved.get", lambda p: saved_summary(DATA_DIR))
+    peer.on("saved.discard", lambda p: discard_saved(DATA_DIR))
+    peer.on("session.saveForLater", save_for_later)
+    peer.on("session.resumeSaved", resume_saved)
+    peer.on("challenge.generate", gen)
     peer.on("challenges.list", lambda p: [str(x) for x in list_challenges(Path(p["repoRoot"]))])
     peer.on("session.start", start)
     peer.on("session.tick", lambda p: current().tick())
+    peer.on("session.pause", lambda p: current().pause())
+    peer.on("session.resume", lambda p: current().resume())
     peer.on("session.message", lambda p: current().on_message(p["text"]))
     peer.on("session.notes", lambda p: current().on_notes(p["text"]))
     peer.on("session.acceptHint", lambda p: current().accept_hint())

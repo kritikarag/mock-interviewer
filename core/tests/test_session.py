@@ -201,3 +201,54 @@ def test_interviewer_is_primed_with_past_gaps(repo, tmp_path):
     system = s.interviewer.llm.calls[0]["system"]
     assert system.index("no_hypotheses (seen 3x") < system.index("off_by_one (seen 1x")
     assert "jumped to a fix" in system
+
+
+def test_pause_stops_the_clock_and_the_nudges(repo, tmp_path):
+    clock = FakeClock()
+    s, events = make_session(repo, tmp_path, [], clock=clock)
+    clock.t += 60
+    s.pause()
+    clock.t += 30 * 60            # a long break
+    s.tick()                      # ticks while paused do nothing
+    assert not [e for e in events if e["type"] == "offer"]
+    s.resume()
+    state = s.state()
+    assert state["total_elapsed_s"] == 60 and not state["paused"] and state["pauses"] == 1
+    clock.t += 3 * 60
+    s.tick()                      # 4 minutes of real work: under the 5-minute budget, no offer
+    assert not [e for e in events if e["type"] == "offer"]
+
+
+def test_save_for_later_and_resume_keeps_everything_and_skips_the_gap(repo, tmp_path):
+    from mockinterviewer.saved import restore, summary
+    clock = FakeClock()
+    s, events = make_session(repo, tmp_path, [Completion("Hi, run the tests first.")], clock=clock)
+    s.start()
+    clock.t += 3 * 60
+    s.on_notes("I think the range stops one window early.")
+    s.run_tests()
+    s.next_stage()                                   # into 'hypothesize' (scripted model has no reply left: logged as error)
+    clock.t += 60
+    saved = s.save_for_later()
+    assert saved["title"] == "day-01-window" and saved["elapsed_s"] == 4 * 60 and saved["stage"] == "hypothesize"
+
+    clock.t += 3 * 24 * 3600                         # three days later
+    s2, data = restore(tmp_path / "data", FakeLLM([], "i"), FakeLLM([], "g"), events.append, clock=clock)
+    st = s2.state()
+    assert st["paused"] and st["current_stage"] == "hypothesize" and st["total_elapsed_s"] == 4 * 60
+    assert s2.notes.startswith("I think") and len(s2.test_runs) == 1
+    assert [type(m).__name__ for m in s2.interviewer.history][:2] == ["UserMsg", "AssistantMsg"]
+    s2.resume()
+    clock.t += 30
+    assert s2.state()["stages"][1]["elapsed_s"] == 90 and not s2.state()["paused"]
+    assert s2.snapshot.diff() == "(no changes yet)"   # still diffed against the starter files
+
+
+def test_finishing_a_saved_interview_deletes_the_save(repo, tmp_path):
+    from mockinterviewer.saved import summary
+    s, _ = make_session(repo, tmp_path, [], grader_script=[Completion(json.dumps(good_card()))])
+    s.pause()                                        # every pause is a save point
+    assert summary(tmp_path / "data") is not None
+    s.resume()
+    s.end()
+    assert summary(tmp_path / "data") is None

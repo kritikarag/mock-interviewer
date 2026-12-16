@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 - Question generator: choose a challenge type (practical coding, algorithms, debugging, code review), topics, language, difficulty and length, and the agent writes a new question. Its tests are run before you see it: they must fail on the starter code and pass on a hidden reference solution, and a draft that fails is sent back to be fixed.
 - New interview panel: setup, question preview, a stage bar with the current goal, one conversation for the interviewer, hints and test results, a "Think aloud" mode, and a scorecard with "Practise this gap".

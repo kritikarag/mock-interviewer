@@ -2,7 +2,7 @@
   "name": "mock-interviewer",
   "displayName": "Mock Interviewer",
   "description": "An agentic mock interviewer: generates a tested coding, algorithms, debugging or code review question in your language, runs a timed interview you can pause, offers hints when you're stuck, and grades you against a rubric. Agent core in Python.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "publisher": "kritikarag",
   "license": "MIT",
   "icon": "images/icon.png",

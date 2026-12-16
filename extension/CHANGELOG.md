@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.3
+
+- Speak instead of typing: a mic button next to the message box. In **Talk** mode, what you say appears in the box as you speak; click the mic again to send it. In **Think aloud** mode, each pause adds what you said to your notes while you keep talking. Pausing the interview stops listening and keeps your words unsent. Uses VS Code's own dictation (on-device after a one-time download; some systems need the free "VS Code Speech" extension), shown in a small "Speak here" editor beside your code.
+
 ## 0.2.2
 
 Every feature was tested with a real AI model and real toolchains this time (see `tools/e2e`).

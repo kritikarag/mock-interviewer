@@ -8,6 +8,7 @@ import { complete, pickModel } from './models';
 import { panelHtml } from './panel';
 import { explainMissingPython, findPython } from './python';
 import { PythonCore } from './rpc';
+import { Voice } from './voice';
 
 let core: PythonCore | undefined;
 let view: vscode.WebviewView | undefined;
@@ -19,6 +20,8 @@ const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left,
 export function activate(ctx: vscode.ExtensionContext) {
   const out = vscode.window.createOutputChannel('Mock Interviewer');
   const post = (msg: object) => view?.webview.postMessage(msg);
+  const voice = new Voice(vscode.Uri.joinPath(ctx.globalStorageUri, 'voice'), post);
+  ctx.subscriptions.push(voice);
 
   // Starts the Python core on first use. Throws (after telling the user) if no usable Python exists.
   const ensureCore = async (): Promise<PythonCore> => {
@@ -52,6 +55,7 @@ export function activate(ctx: vscode.ExtensionContext) {
     if (!!state.paused !== paused) {
       paused = !!state.paused;
       setContext(true, paused);
+      if (paused) void voice.stop('keep');  // a pause also stops listening; what you said is kept, not sent
       paused ? hideChallengeFiles() : showChallengeFiles();
     }
   };
@@ -86,6 +90,7 @@ export function activate(ctx: vscode.ExtensionContext) {
   };
 
   const endLocalSession = () => {
+    void voice.stop(false);
     stopTicker();
     active = undefined;
     paused = false;
@@ -151,6 +156,8 @@ export function activate(ctx: vscode.ExtensionContext) {
             case 'end': return vscode.commands.executeCommand('mockInterviewer.end');
             case 'pause': return call('session.pause');
             case 'resume': return call('session.resume');
+            case 'voiceStart': return voice.start(m.mode === 'think' ? 'think' : 'say');
+            case 'voiceStop': return voice.stop(true);
             case 'message': return call('session.message', { text: m.text });
             case 'notes': return call('session.notes', { text: m.text });
             case 'acceptHint': status.backgroundColor = undefined; return call('session.acceptHint');

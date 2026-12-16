@@ -17,3 +17,5 @@ next request in readable form.
 | `ui.js` | The real extension in real VS Code (code-server) in Chromium: every screen, button, command and shortcut. Needs `bridge-lm/` installed as an extension (it adds a "Bridge" language model that answers through the bridge folder). Set `OUT` and `WS`; start code-server with `BRIDGE=$OUT/bridge` and `HOME=$OUT/home`. |
 
 Results of the last full run are in the pull request that added this folder.
+
+`voice.js` checks the mic button the same way, with `canned_model.py` answering (it tests the plumbing, not the model). It types into the "Speak here" editor in place of real speech, because a browser test has no microphone.

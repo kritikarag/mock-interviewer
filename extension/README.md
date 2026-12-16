@@ -2,7 +2,7 @@
 
 **Practise real technical interviews inside VS Code.** Pick what you want to practise, and an AI interviewer writes a fresh question for you, runs a timed interview while you code in your own editor, gives hints only when you're stuck, and grades you at the end with specific, evidence-based feedback.
 
-![Setup, question preview, interview, pause and scorecard](images/flow.png)
+![Setup, question preview, interview, pause and scorecard](https://raw.githubusercontent.com/kritikarag/mock-interviewer/main/extension/images/flow.png)
 
 ## Why use it
 

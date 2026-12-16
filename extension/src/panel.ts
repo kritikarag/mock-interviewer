@@ -197,7 +197,12 @@ export function panelHtml(): string {
   let langs = null, preview = null, lastSpec = null, state = null, receivedAt = 0, mode = 'say', notes = '', paused = false, lastCard = null, testsTotal = null;
 
   function persist() { vscode.setState({ setup }); }
-  function show(id) { for (const s of document.querySelectorAll('.screen')) s.classList.toggle('on', s.id === id); }
+  function show(id) {
+    for (const s of document.querySelectorAll('.screen')) s.classList.toggle('on', s.id === id);
+    // The pause screen sits over the interview only; leaving the interview (save for later, scorecard) must
+    // never leave it covering the next screen.
+    if (id !== 'interview') { paused = false; $('pause').style.display = 'none'; }
+  }
   function chips(el, items, isSel, onPick, cls = 'chip') {
     el.innerHTML = '';
     for (const it of items) {

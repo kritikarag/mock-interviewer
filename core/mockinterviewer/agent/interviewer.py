@@ -58,13 +58,21 @@ class Interviewer:
         self.history.append(UserMsg(trigger))
         specs = [t.spec for t in self.tools.values()]
         called: list[str] = []
+        # Words the model writes alongside a tool call are meant for the candidate too (many models say
+        # "Let me look at your code" and call get_diff in the same reply). Keep them instead of dropping them.
+        said: list[str] = []
+
+        def words(last: str) -> str:
+            return "\n\n".join(t for t in [*said, last.strip()] if t)
 
         for step in range(1, MAX_STEPS + 1):
             self.history = trim_history(self.history)
             reply = self.llm.complete(self.system, self.history, specs)
             self.history.append(AssistantMsg(reply.text, reply.tool_calls))
             if not reply.tool_calls:
-                return TurnResult(reply.text.strip(), step, called)
+                return TurnResult(words(reply.text), step, called)
+            if reply.text.strip():
+                said.append(reply.text.strip())
             results = [execute(self.tools, c) for c in reply.tool_calls]
             called += [c.name for c in reply.tool_calls]
             self.history.append(ToolResultsMsg(results))
@@ -73,4 +81,4 @@ class Interviewer:
         self.history.append(UserMsg("You've used your tool budget for this turn. Reply to the candidate now."))
         reply = self.llm.complete(self.system, self.history, None)
         self.history.append(AssistantMsg(reply.text))
-        return TurnResult(reply.text.strip(), MAX_STEPS + 1, called, hit_step_limit=True)
+        return TurnResult(words(reply.text), MAX_STEPS + 1, called, hit_step_limit=True)

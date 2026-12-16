@@ -93,6 +93,17 @@ def test_agent_loop_calls_tools_and_feeds_results_back(repo, tmp_path):
                           "tools": ["get_session_state"]}
 
 
+def test_words_sent_with_a_tool_call_reach_the_candidate(repo, tmp_path):
+    # Found with a real model: "Let me look at your code" plus a get_diff call in one reply used to be dropped.
+    script = [
+        Completion("Good question, let me check where you are.", [ToolCall("c1", "get_session_state", {})]),
+        Completion("You're in stage 1: reproduce the failure."),
+    ]
+    s, events = make_session(repo, tmp_path, script)
+    s.start()
+    assert events[-1]["text"] == "Good question, let me check where you are.\n\nYou're in stage 1: reproduce the failure."
+
+
 def test_hint_ladder_is_enforced_through_the_tool(repo, tmp_path):
     script = [
         Completion("", [ToolCall("c1", "give_hint", {"level": "specific", "text": "Line 3 is wrong"})]),

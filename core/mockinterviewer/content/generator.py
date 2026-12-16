@@ -42,7 +42,7 @@ from ..agent.grader import extract_json
 from ..formats import get as get_format
 from ..llm.base import AssistantMsg, LLMClient, UserMsg
 from ..workspace.tests import run_tests
-from . import cpp_scaffold
+from . import scaffolds
 from .bughunt import Challenge
 
 MAX_ATTEMPTS = 3
@@ -55,49 +55,41 @@ def _quote(path: str) -> str:
     return subprocess.list2cmdline([path]) if os.name == "nt" else shlex.quote(path)
 
 
-# What the generator needs to know per language: how tests are written and run.
-# Test frameworks are ones that ship with the toolchain, so nothing needs installing.
+# What the generator needs to know per language: how tests run, what the model must write, and the
+# build files the tool writes itself (never trusted to the model). Test frameworks ship with the toolchain,
+# except JUnit, which Maven downloads on the first run.
 LANGUAGES: dict[str, dict] = {
     "Python": {
-        "needs": [], "test_command": f"{_quote(sys.executable)} -m unittest discover -v",
-        "how": "Use only the standard library. Tests use unittest in files named test_*.py at the top level "
-               "of the folder, importing the solution module by name.",
+        "needs": [], "test_command": f"{_quote(sys.executable)} -m unittest discover -v -s . -p \"test_*.py\"",
+        "how": scaffolds.PYTHON_HOW,
     },
     "TypeScript": {
         "needs": ["node"], "min_node": (22, 18), "test_command": "node --test",
-        "how": "Plain .ts files run directly by Node 22.18+ (type stripping: no enums, namespaces or parameter "
-               "properties; use 'import ... from \"./x.ts\"' with the extension). Tests use node:test and "
-               "node:assert/strict in files named *.test.ts. Include a package.json with \"type\": \"module\". "
-               "No npm dependencies.",
+        "how": scaffolds.TS_HOW, "scaffold": {"package.json": scaffolds.PACKAGE_JSON},
     },
     "JavaScript": {
         "needs": ["node"], "test_command": "node --test",
-        "how": "ES modules (.mjs or package.json \"type\": \"module\"). Tests use node:test and node:assert/strict "
-               "in files named *.test.js. No npm dependencies.",
+        "how": scaffolds.JS_HOW, "scaffold": {"package.json": scaffolds.PACKAGE_JSON},
     },
     "Go": {
         "needs": ["go"], "test_command": "go test -v ./...",
-        "how": "Include go.mod (module challenge, go 1.21). Tests use the standard testing package in *_test.go "
-               "files in the same package. No third-party modules.",
+        "how": scaffolds.GO_HOW, "scaffold": {"go.mod": scaffolds.GO_MOD},
     },
     "Rust": {
         "needs": ["cargo"], "test_command": "cargo test",
-        "how": "Include Cargo.toml (package name challenge, edition 2021, no dependencies) and src/lib.rs. "
-               "Put tests in tests/*.rs integration tests that use the crate.",
+        "how": scaffolds.RUST_HOW, "scaffold": {"Cargo.toml": scaffolds.CARGO_TOML},
     },
     "Java": {
-        "needs": ["mvn"], "test_command": "mvn -q test",
-        "how": "A Maven project: pom.xml with JUnit Jupiter 5.10 as the only test dependency and the "
-               "maven-surefire-plugin 3.2.5, Java 17. Code in src/main/java, tests in src/test/java.",
+        "needs": ["mvn"], "test_command": "mvn -B -ntp test",
+        "how": scaffolds.JAVA_HOW, "scaffold": {"pom.xml": scaffolds.POM_XML},
     },
     "C++": {
         # --config and -C pick the Debug build on multi-config generators (Visual Studio, Xcode);
         # single-config generators (Make, Ninja) ignore them.
         "needs": ["cmake"], "needs_cxx": True,
         "test_command": "cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug && cmake --build build --config Debug "
-                        "&& ctest --test-dir build -C Debug --output-on-failure",
-        "how": cpp_scaffold.HOW,
-        "scaffold": cpp_scaffold.FILES,
+                        "&& ctest --test-dir build -C Debug -V",
+        "how": scaffolds.CPP_HOW, "scaffold": scaffolds.CPP_FILES,
     },
 }
 
@@ -137,7 +129,8 @@ self-contained, realistic and solvable in the time given. Return ONLY one JSON o
 }
 Rules:
 - Paths are relative, use forward slashes, and stay inside the folder. At most 12 files in total.
-- starter_files includes the visible tests and any build files the language needs.
+- starter_files includes the visible tests. Build and project files are written by the tool: follow the
+  language notes exactly for where code and tests go, and don't write the files they say the tool adds.
 - solution_files never changes or adds test files: the reference solution must pass the SAME tests.
 - Tests are deterministic: no network, no real clock or sleeps longer than 100 ms, no randomness without a fixed seed.
 - Don't put the solution, or hints toward it, in comments of the starter files."""
@@ -260,6 +253,58 @@ def _is_test_file(rel: str) -> bool:
     return "test" in name or "/test/" in f"/{rel.lower()}" or rel.lower().startswith(("tests/", "src/test/"))
 
 
+_REL_IMPORT = re.compile(r"""(?:from|import)\s*['"](\.{1,2}/[^'"]+)['"]""")
+
+
+def layout_errors(language: str, starter: dict, solution: dict) -> list[str]:
+    """Catch, before running anything, the layout mistakes that stop a language's tests from even starting."""
+    files = {**starter, **solution}
+    paths = [p.replace("\\", "/") for p in files]
+    errs: list[str] = []
+    if language == "Python":
+        if not any(re.fullmatch(r"test_[^/]+\.py", p) for p in paths):
+            errs.append("Python tests must be test_*.py files at the top level of the folder (not in a subfolder)")
+    elif language in ("JavaScript", "TypeScript"):
+        ext = "ts" if language == "TypeScript" else "js"
+        if not any(re.fullmatch(rf"test/[^/]+\.test\.(c|m)?{ext}", p) for p in paths):
+            errs.append(f"{language} tests must be test/*.test.{ext} files")
+        for p, src in files.items():
+            if not isinstance(src, str) or not re.search(r"\.(c|m)?[jt]s$", p):
+                continue
+            for spec_ in _REL_IMPORT.findall(src):
+                if not re.search(r"\.(c|m)?[jt]s$", spec_):
+                    errs.append(f"{p}: relative import '{spec_}' needs its file extension ('{spec_}.{ext}')")
+            if language == "TypeScript":
+                if re.search(r"^\s*(export\s+)?(const\s+)?enum\s", src, re.M):
+                    errs.append(f"{p}: 'enum' isn't supported by Node's type stripping; use a union of string literals")
+                if re.search(r"^\s*(export\s+)?namespace\s", src, re.M):
+                    errs.append(f"{p}: 'namespace' isn't supported by Node's type stripping")
+                if re.search(r"constructor\s*\([^)]*\b(private|public|protected|readonly)\s+\w", src):
+                    errs.append(f"{p}: constructor parameter properties aren't supported by Node's type stripping; "
+                                "declare the field and assign it in the constructor")
+    elif language == "Go":
+        if any(p.endswith(".go") and "/" in p for p in paths):
+            errs.append("Go files must all be at the top level of the folder, in package challenge")
+        if not any(p.endswith("_test.go") for p in paths):
+            errs.append("Go tests must be *_test.go files")
+    elif language == "Rust":
+        if "src/lib.rs" not in files:
+            errs.append("Rust code must be in src/lib.rs")
+        if not any(re.fullmatch(r"tests/[^/]+\.rs", p) for p in paths):
+            errs.append("Rust tests must be integration tests in tests/*.rs")
+        if any(p.startswith("src/") and isinstance(c, str) and "#[cfg(test)]" in c for p, c in files.items()):
+            errs.append("Rust: don't put #[cfg(test)] tests in src/; put every test in tests/*.rs")
+    elif language == "Java":
+        if not any(re.fullmatch(r"src/test/java/.+Test\.java", p) for p in paths):
+            errs.append("Java tests must be in src/test/java/challenge/ with class names ending in Test")
+        if not any(p.startswith("src/main/java/") and p.endswith(".java") for p in paths):
+            errs.append("Java code must be in src/main/java/challenge/")
+    elif language == "C++":
+        if not any(re.fullmatch(r"tests/[^/]+\.(cpp|cc)", p) for p in paths):
+            errs.append("C++ tests must be .cpp files directly in tests/ (for example tests/test_cache.cpp)")
+    return errs
+
+
 def check_shape(draft: dict, spec: Spec) -> list[str]:
     errors = []
     for key in ("title", "summary", "statement"):
@@ -293,8 +338,7 @@ def check_shape(draft: dict, spec: Spec) -> list[str]:
             errors.append("'solution_files' is empty: include the files the reference solution changes")
         if not any(_is_test_file(p) for p in starter):
             errors.append("no test files in starter_files")
-        if spec.language == "C++" and not any(re.fullmatch(r"tests/[^/]+\.(cpp|cc)", p) for p in starter):
-            errors.append("C++ tests must be .cpp files directly in tests/ (for example tests/test_cache.cpp)")
+        errors += layout_errors(spec.language, starter, solution)
         for p in solution:
             if _is_test_file(p) and starter.get(p) != solution[p]:
                 errors.append(f"solution_files changes the test file '{p}': the solution must pass the same tests")
@@ -452,6 +496,7 @@ def generate(llm: LLMClient, spec: Spec, workspace_root: Path, data_dir: Path,
 
     # The reference lives outside the workspace, with the spec, so a session can be traced back to how it was made.
     ref_dir = data_dir / "generated" / f"{folder.name}"
+    ref_dir.mkdir(parents=True, exist_ok=True)  # a code review has no reference files, but still gets challenge.json
     _write(ref_dir / "reference", solution)
     (ref_dir / "challenge.json").write_text(
         json.dumps({"spec": spec.__dict__, "draft": draft, "attempts": attempt}, indent=1), encoding="utf-8")

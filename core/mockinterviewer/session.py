@@ -115,6 +115,7 @@ class Session:
             self.redactions += n
             self.emit({"type": "hint", "level": level, "text": safe})
             self.chat.append({"at_s": round(self.elapsed()), "who": "hint", "level": level, "text": safe})
+            self.emit({"type": "state", "state": self.state()})  # so the panel's hint counter updates now
         return err
 
     # ---- host actions -------------------------------------------------------
@@ -238,6 +239,8 @@ class Session:
             except Exception as e:
                 self.emit({"type": "error", "text": f"Interviewer failed: {type(e).__name__}: {e}"})
                 return
+            if self.ended:
+                return  # the candidate finished while the model was still replying: don't talk over the scorecard
             safe, n = guard_spoilers(result.text, self.challenge.answer_diff, self.hints.max_level_used)
             self.redactions += n
             if safe:

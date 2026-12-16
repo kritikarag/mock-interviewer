@@ -187,3 +187,17 @@ def test_trim_never_orphans_a_tool_result():
     trimmed = trim_history(history, max_len=40)
     assert len(trimmed) <= 41
     assert isinstance(trimmed[1], UserMsg)
+
+
+def test_interviewer_is_primed_with_past_gaps(repo, tmp_path):
+    data = tmp_path / "data"
+    data.mkdir()
+    (data / "gap-profile.json").write_text(json.dumps({
+        "no_hypotheses": {"count": 3, "last_seen": "2026-12-15", "last_detail": "jumped to a fix without listing causes"},
+        "off_by_one": {"count": 1, "last_seen": "2026-12-10", "last_detail": "missed last window"},
+    }))
+    s, _ = make_session(repo, tmp_path, [Completion("Hi.")])
+    s.start()
+    system = s.interviewer.llm.calls[0]["system"]
+    assert system.index("no_hypotheses (seen 3x") < system.index("off_by_one (seen 1x")
+    assert "jumped to a fix" in system

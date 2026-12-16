@@ -9,6 +9,7 @@ Events emitted: state, message, hint, offer, tests, scorecard, error.
 from __future__ import annotations
 
 import json
+import re
 import threading
 import time
 from datetime import date
@@ -23,7 +24,7 @@ from .content.bughunt import Challenge
 from .engine.clock import SessionClock
 from .engine.hints import HintLadder
 from .engine.struggle import StruggleConfig, StruggleDetector
-from .formats import debugging
+from .formats import Format, get as get_format
 from .guards import guard_spoilers
 from .llm.base import LLMClient
 from .workspace.sandbox import Sandbox
@@ -47,16 +48,18 @@ class Session:
         stuck_minutes: float = 10,
         clock: Callable[[], float] = time.time,
         data_dir: Path = DATA_DIR,
+        minutes: int | None = None,
     ):
         self.challenge = challenge
         self.grader_llm = grader_llm
         self.emit = emit
-        self.test_command = test_command or None
+        self.test_command = test_command or challenge.test_command or None
+        self.format: Format = get_format(challenge.kind, minutes)
         self.now = clock
         self.data_dir = data_dir
 
         t0 = self.now()
-        self.clock = SessionClock(debugging.STAGES, started_at=t0)
+        self.clock = SessionClock(self.format.stages, started_at=t0)
         self.detector = StruggleDetector(StruggleConfig(stuck_after_s=stuck_minutes * 60), last_progress_at=t0)
         self.hints = HintLadder()
         self.sandbox = Sandbox(challenge.folder)
@@ -71,7 +74,7 @@ class Session:
         self._lock = threading.RLock()       # short state updates
         self._turn_lock = threading.Lock()   # one agent turn at a time
 
-        self.interviewer = Interviewer(interviewer_llm, interviewer_system(challenge, style, self._load_profile()), build_tools(self))
+        self.interviewer = Interviewer(interviewer_llm, interviewer_system(challenge, style, self._load_profile(), self.format), build_tools(self))
         self.interviewer_label = interviewer_llm.label
 
     # ---- helpers the tools use ----------------------------------------------
@@ -84,6 +87,7 @@ class Session:
             snap = self.clock.snapshot(now)
             snap.update({
                 "challenge": self.challenge.title,
+                "format": self.format.kind,
                 "hints_used": [h.level for h in self.hints.used],
                 "next_hint_level": self.hints.next_level,
                 "recent_test_runs": self.test_runs[-3:],
@@ -98,7 +102,8 @@ class Session:
             self.detector.on_test(self.now(), run.passed, run.failure_signature)
             self.test_runs.append({"at_s": round(self.elapsed()), "by": source, "summary": run.summary(),
                                    "failure": run.failure_signature})
-        self.emit({"type": "tests", "by": source, "summary": run.summary(), "output": run.output_tail, "ok": run.ok})
+        self.emit({"type": "tests", "by": source, "summary": run.summary(), "output": run.output_tail, "ok": run.ok,
+                   "passed": run.passed, "failed": run.failed})
         return run
 
     def give_hint(self, level: str, text: str) -> str | None:
@@ -119,9 +124,25 @@ class Session:
             "goal and time budget, and ask them to think aloud in the notes box as they work."
         )
 
+    def pause(self) -> None:
+        with self._lock:
+            if self.ended or not self.clock.pause(self.now()):
+                return
+        self.emit({"type": "state", "state": self.state()})
+
+    def resume(self) -> None:
+        with self._lock:
+            length = self.clock.resume(self.now())
+            self.detector.shift(length)
+        self.emit({"type": "state", "state": self.state()})
+
+    @property
+    def paused(self) -> bool:
+        return self.clock.paused
+
     def tick(self) -> None:
         """Called by the host every ~15 seconds. Cheap: no model call."""
-        if self.ended:
+        if self.ended or self.paused:
             return
         with self._lock:
             now = self.now()
@@ -143,10 +164,14 @@ class Session:
             self.detector.on_notes(self.now(), added)
 
     def on_message(self, text: str) -> None:
+        if self.paused:
+            self.resume()
         self.chat.append({"at_s": round(self.elapsed()), "who": "candidate", "text": text})
         self._agent_turn(f"[{self._stamp()}] The candidate says: {text}")
 
     def accept_hint(self) -> None:
+        if self.paused:
+            self.resume()
         with self._lock:
             self.detector.on_offer_answered(self.now())
             level = self.hints.next_level
@@ -161,6 +186,8 @@ class Session:
             self.detector.on_offer_answered(self.now())
 
     def next_stage(self) -> None:
+        if self.paused:
+            self.resume()
         with self._lock:
             prev = self.clock.current.stage
             nxt = self.clock.advance(self.now())
@@ -175,11 +202,12 @@ class Session:
     def end(self) -> dict:
         with self._lock:
             self.ended = True
+            self.clock.resume(self.now())
             if self.clock.current.ended_at is None:
                 self.clock.current.ended_at = self.now()
         self.emit({"type": "message", "text": "Grading the session..."})
         evidence = self._evidence()
-        card = grade(self.grader_llm, evidence, debugging.RUBRIC)
+        card = grade(self.grader_llm, evidence, self.format.rubric)
         path = self._save(card, evidence)
         self.emit({"type": "scorecard", "card": card, "path": str(path)})
         return card
@@ -206,7 +234,9 @@ class Session:
 
     def _evidence(self) -> dict:
         return {
-            "challenge": {"title": self.challenge.title, "statement": self.challenge.statement[:3000]},
+            "challenge": {"title": self.challenge.title, "format": self.format.kind,
+                          "language": self.challenge.language, "statement": self.challenge.statement[:3000]},
+            "pauses": [{"stage": p["stage"], "seconds": round(p["seconds"])} for p in self.clock.pauses],
             "timeline": self.clock.snapshot(self.now()),
             "hints": [h.__dict__ for h in self.hints.used],
             "hint_penalty": self.hints.penalty(),
@@ -226,9 +256,10 @@ class Session:
     def _save(self, card: dict, evidence: dict) -> Path:
         sessions = self.data_dir / "sessions"
         sessions.mkdir(parents=True, exist_ok=True)
-        stem = f"{date.today().isoformat()}-{self.challenge.title}"
+        slug = re.sub(r"[^A-Za-z0-9._-]+", "-", self.challenge.title).strip("-")[:60] or "session"
+        stem = f"{date.today().isoformat()}-{slug}"
         total = evidence["timeline"]["total_elapsed_s"]
-        meta = {"title": self.challenge.title, "date": date.today().isoformat(), "format": "debugging",
+        meta = {"title": self.challenge.title, "date": date.today().isoformat(), "format": self.format.label,
                 "model": f"{self.interviewer_label} / grader {self.grader_llm.label}",
                 "total": f"{total // 60}:{total % 60:02d}", "hints": len(self.hints.used)}
         (sessions / f"{stem}.md").write_text(to_markdown(card, meta))

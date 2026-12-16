@@ -201,3 +201,19 @@ def test_interviewer_is_primed_with_past_gaps(repo, tmp_path):
     system = s.interviewer.llm.calls[0]["system"]
     assert system.index("no_hypotheses (seen 3x") < system.index("off_by_one (seen 1x")
     assert "jumped to a fix" in system
+
+
+def test_pause_stops_the_clock_and_the_nudges(repo, tmp_path):
+    clock = FakeClock()
+    s, events = make_session(repo, tmp_path, [], clock=clock)
+    clock.t += 60
+    s.pause()
+    clock.t += 30 * 60            # a long break
+    s.tick()                      # ticks while paused do nothing
+    assert not [e for e in events if e["type"] == "offer"]
+    s.resume()
+    state = s.state()
+    assert state["total_elapsed_s"] == 60 and not state["paused"] and state["pauses"] == 1
+    clock.t += 3 * 60
+    s.tick()                      # 4 minutes of real work: under the 5-minute budget, no offer
+    assert not [e for e in events if e["type"] == "offer"]

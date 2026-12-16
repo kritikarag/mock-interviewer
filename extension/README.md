@@ -1,38 +1,41 @@
 # Mock Interviewer
 
-Practise debugging interviews inside VS Code with an AI interviewer that watches you work.
+Practise coding interviews inside VS Code with an AI interviewer that writes the question, watches you work and grades you.
 
-- **Timed stages.** Understand, hypothesize, fix, explain. Each stage has a budget. Going over is flagged, never cut off.
-- **Think aloud.** Type your reasoning in the notes box; the interviewer reads it and pushes back like a real one.
-- **Hints when you're stuck.** After 10 minutes without progress, or the same test failure three times, it asks if you want a hint. Hints go one level at a time: a nudge, then the concept, then the approach, then the exact line.
-- **A graded scorecard.** At the end, a separate model scores you on 8 dimensions with evidence for each, and tracks recurring gaps across sessions.
+- **A fresh question every time.** Pick a challenge type (practical coding, algorithms, debugging or code review), up to three topics or your own, a language, difficulty and length. The agent writes the problem, starter code and tests, then checks them before you see anything: the tests must fail on the starter code and pass on a hidden reference solution.
+- **Timed stages.** Clarify, plan, implement, test, explain (each type has its own). Going over budget is flagged, never cut off.
+- **Pause and resume.** Pause any time from the panel, the status bar or Ctrl+Alt+P (Cmd+Alt+P on Mac). The clock stops, the interviewer goes quiet and your challenge files close until you resume. Paused time never counts.
+- **Think aloud.** Switch the message box to "Think aloud" to write notes the interviewer reads, or talk to it directly.
+- **Hints when you're stuck.** After 10 minutes without progress, or the same test failure three times, it offers a hint. Hints go one level at a time: a nudge, the concept, the approach, then the exact line.
+- **A graded scorecard.** A separate model scores you on the round's rubric with evidence for each score, tracks recurring gaps across sessions, and can write your next question to target your weakest one.
 
 ## Getting started
 
-1. Open a repo of debugging challenges: one folder per challenge, each with failing tests. Optional: put the fixes on an `answer-key` branch so the interviewer can calibrate hints and check your fix.
-2. Run **Mock Interviewer: Start bug hunt round** and pick a challenge.
-3. Work as you normally would. Use the panel to talk, think aloud, run tests, and move between stages.
-4. Click **End and grade**. The scorecard opens beside your editor.
+1. Open the **Mock Interviewer** view in the activity bar (or run **Mock Interviewer: New interview**).
+2. Choose the type, topics, language, difficulty and length, then click **Generate question**.
+3. Check the preview and click **Start interview**. `PROBLEM.md` and the starter file open in the editor. If a folder is open, the question goes in `mock-interviews/` inside it; otherwise in `~/.mock-interviewer/workspaces/`.
+4. Work as you normally would. Use the panel to talk, think aloud, run tests, take a hint, pause, and move between stages.
+5. Click **Finish and grade** on the last stage (or **End early and grade**). The scorecard shows in the panel, and the full report opens beside your editor.
 
 ## Requirements
 
 - **VS Code 1.104 or newer.**
 - **Python 3.10 or newer.** The interviewer's logic runs in Python. The extension uses the interpreter selected in the Python extension, or `python3` / `python` on your PATH. You can also set **Mock Interviewer: Python Path**.
-- **A language model in VS Code.** GitHub Copilot works out of the box. You can also add your own model (an API key for Anthropic, OpenAI, Gemini and others, a custom endpoint, or a local model) via **Chat: Manage Language Models**, then choose it with **Mock Interviewer: Choose model**. You can use a different model for the interviewer and the grader.
+- **The language's tools, to run tests.** Python works with the interpreter above. TypeScript and JavaScript need Node (22.18+ for TypeScript), Go needs `go`, Rust needs `cargo`, Java needs `mvn`, and C++ needs `cmake` and a compiler. Languages without their tools are greyed out on the setup screen.
+- **A language model in VS Code.** GitHub Copilot works out of the box. You can also add your own model (an API key for Anthropic, OpenAI, Gemini and others, a custom endpoint, or a local model) via **Chat: Manage Language Models**, then choose it with **Mock Interviewer: Choose model**. You can use a different model for the interviewer and for the grader, which also writes the questions.
 
 ## Privacy
 
-During a session, the extension sends the following to the language model you chose: the challenge's code and problem statement, your changes (as a diff), your test output, your notes and chat messages, and, if present, the answer-key diff. Nothing is sent anywhere else. The extension has no server and no telemetry.
+The extension sends the following to the language model you chose: your question settings (to write the question), and during a session the challenge's code and problem statement, your changes (as a diff), your test output, your notes and chat messages, and the reference solution. Nothing is sent anywhere else. The extension has no server and no telemetry.
 
-Scorecards and your gap profile are saved on your machine in `~/.mock-interviewer/`, outside your repo, so they're never committed by accident.
+Scorecards, your gap profile and the reference solutions of generated questions are saved on your machine in `~/.mock-interviewer/`, outside your repo, so they're never committed by accident.
 
 ## Settings
 
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `mockInterviewer.pythonPath` | (auto) | Python 3.10+ to run the agent core |
-| `mockInterviewer.testCommand` | (auto-detect) | Command that runs a challenge's tests. Auto-detects make, npm, Go, Cargo, Maven, Gradle, dotnet, pytest and CMake |
-| `mockInterviewer.answerKeyBranch` | `answer-key` | Branch holding the fixes |
+| `mockInterviewer.testCommand` | (from the question) | Overrides the command that runs a question's tests |
 | `mockInterviewer.stuckMinutes` | `10` | Minutes without progress before a hint is offered |
 | `mockInterviewer.style` | `strict` | `strict` or `friendly` interviewer |
 

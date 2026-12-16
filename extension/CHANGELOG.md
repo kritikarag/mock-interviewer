@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Question generator: choose a challenge type (practical coding, algorithms, debugging, code review), topics, language, difficulty and length, and the agent writes a new question. Its tests are run before you see it: they must fail on the starter code and pass on a hidden reference solution, and a draft that fails is sent back to be fixed.
+- New interview panel: setup, question preview, a stage bar with the current goal, one conversation for the interviewer, hints and test results, a "Think aloud" mode, and a scorecard with "Practise this gap".
+- Pause and resume, from the panel, the status bar or Ctrl+Alt+P. Paused time isn't counted and your challenge files close while paused.
+- The "Start bug hunt round" command is replaced by "New interview". The bug-hunt repo flow is still available in the terminal (`mock-interviewer <repo>`).
 - Challenges in Go, Rust, Java (Maven or Gradle) and C#/.NET: the test command is now detected automatically, and passing and failing tests are counted from `go test`, `cargo test`, Maven, Gradle and `dotnet test` output, so the interviewer can tell when you're making progress.
 
 ## 0.1.0

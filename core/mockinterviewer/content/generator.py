@@ -1,0 +1,381 @@
+"""Question generator: writes a fresh, tested interview challenge.
+
+You pick a challenge type, topics, a language, difficulty and length. One model
+call drafts everything as a JSON object: the problem statement, starter files
+(including visible tests) and a reference solution. Then code checks the draft
+before you ever see it:
+
+1. Paths are safe and the files are a sensible size.
+2. The tests FAIL on the starter code (otherwise the task is already solved,
+   or the tests don't test anything).
+3. The tests PASS once the reference solution is applied (otherwise the tests
+   or the solution are wrong).
+
+If a check fails, the errors and test output go back to the model and it tries
+again, up to `MAX_ATTEMPTS` times. This is the same idea as the grader's repair
+loop: never trust generated output until code has checked it.
+
+The reference solution becomes the answer key, as a diff from the starter
+files. That's exactly the shape the bug-hunt answer-key branch has, so the
+interviewer, the hint ladder and the spoiler guard work on generated questions
+unchanged. The reference is saved outside your workspace so it's not sitting
+next to your code.
+"""
+from __future__ import annotations
+
+import difflib
+import json
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import uuid
+from dataclasses import dataclass, field
+from datetime import date
+from pathlib import Path, PurePosixPath
+from typing import Callable
+
+from ..agent.grader import extract_json
+from ..formats import get as get_format
+from ..llm.base import AssistantMsg, LLMClient, UserMsg
+from ..workspace.tests import run_tests
+from .bughunt import Challenge
+
+MAX_ATTEMPTS = 3
+MAX_FILES = 12
+MAX_FILE_CHARS = 60_000
+
+# What the generator needs to know per language: how tests are written and run.
+# Test frameworks are ones that ship with the toolchain, so nothing needs installing.
+LANGUAGES: dict[str, dict] = {
+    "Python": {
+        "needs": [], "test_command": f"{shlex.quote(sys.executable)} -m unittest discover -v",
+        "how": "Use only the standard library. Tests use unittest in files named test_*.py at the top level "
+               "of the folder, importing the solution module by name.",
+    },
+    "TypeScript": {
+        "needs": ["node"], "min_node": (22, 18), "test_command": "node --test",
+        "how": "Plain .ts files run directly by Node 22.18+ (type stripping: no enums, namespaces or parameter "
+               "properties; use 'import ... from \"./x.ts\"' with the extension). Tests use node:test and "
+               "node:assert/strict in files named *.test.ts. Include a package.json with \"type\": \"module\". "
+               "No npm dependencies.",
+    },
+    "JavaScript": {
+        "needs": ["node"], "test_command": "node --test",
+        "how": "ES modules (.mjs or package.json \"type\": \"module\"). Tests use node:test and node:assert/strict "
+               "in files named *.test.js. No npm dependencies.",
+    },
+    "Go": {
+        "needs": ["go"], "test_command": "go test -v ./...",
+        "how": "Include go.mod (module challenge, go 1.21). Tests use the standard testing package in *_test.go "
+               "files in the same package. No third-party modules.",
+    },
+    "Rust": {
+        "needs": ["cargo"], "test_command": "cargo test",
+        "how": "Include Cargo.toml (package name challenge, edition 2021, no dependencies) and src/lib.rs. "
+               "Put tests in tests/*.rs integration tests that use the crate.",
+    },
+    "Java": {
+        "needs": ["mvn"], "test_command": "mvn -q test",
+        "how": "A Maven project: pom.xml with JUnit Jupiter 5.10 as the only test dependency and the "
+               "maven-surefire-plugin 3.2.5, Java 17. Code in src/main/java, tests in src/test/java.",
+    },
+    "C++": {
+        "needs": ["cmake"], "test_command": "cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug && cmake --build build "
+                                            "&& ctest --test-dir build --output-on-failure",
+        "how": "C++17 with CMake. CMakeLists.txt builds a test executable per test file and registers each with "
+               "add_test. Tests use plain assert-style checks that print the failing case and return non-zero. "
+               "No third-party libraries.",
+    },
+}
+
+KIND_BRIEF = {
+    "coding": "A practical coding task: implement a small, realistic feature (the kind of thing you'd build at work) "
+              "behind a given interface. Starter files hold the interface with stub bodies that compile and run "
+              "but return placeholder values or raise not-implemented, so the tests run and fail.",
+    "algorithms": "An algorithms problem: a data structures or problem-solving task with a clear input and output. "
+                  "Starter files hold the function signature with a stub body that compiles and runs but returns a "
+                  "placeholder, so the tests run and fail. Include at least one large-input test that a brute force "
+                  "solution would be too slow for, with a sensible time limit.",
+    "debugging": "A debugging task: a small, working-looking codebase with exactly ONE realistic bug (an off-by-one, "
+                 "a wrong condition, a shared mutable default, a race, a caching mistake...) that makes some tests "
+                 "fail. The statement describes the symptom, never the cause. The solution files are the same files "
+                 "with only the bug fixed: the smallest possible change.",
+    "review": "A code review task: a pull request to review. starter_files must be exactly: PR.diff (a unified diff of "
+              "60-150 lines adding or changing a feature), CONTEXT.md (what the PR is for, 1-2 paragraphs), and "
+              "REVIEW.md (a short template for the candidate's comments). Plant 4 to 6 real issues in the diff, from "
+              "serious bugs to design problems, and list them in 'issues'. No tests and no solution_files.",
+}
+
+DIFFICULTY = {
+    "easy": "Easy: a junior-level task, one main idea, few edge cases.",
+    "medium": "Medium: a mid-level task with a couple of edge cases and a design choice to make.",
+    "hard": "Hard: a senior-level task with subtle edge cases, a non-obvious approach, or concurrency/performance concerns.",
+}
+
+SYSTEM = """You write challenges for a mock interview practice tool. Every challenge must be original,
+self-contained, realistic and solvable in the time given. Return ONLY one JSON object, no prose and no code fences:
+{
+  "title": "<short, specific title, under 60 characters>",
+  "summary": "<2-3 sentences: what the candidate must do and what the tests cover>",
+  "statement": "<the full problem statement in Markdown, as PROBLEM.md: context, requirements, interface, examples, constraints>",
+  "starter_files": {"<relative/path>": "<full file content>", ...},
+  "solution_files": {"<relative/path>": "<full content of each file the reference solution changes>", ...},
+  "issues": ["<only for code review: each planted issue, one sentence>"]
+}
+Rules:
+- Paths are relative, use forward slashes, and stay inside the folder. At most 12 files in total.
+- starter_files includes the visible tests and any build files the language needs.
+- solution_files never changes or adds test files: the reference solution must pass the SAME tests.
+- Tests are deterministic: no network, no real clock or sleeps longer than 100 ms, no randomness without a fixed seed.
+- Don't put the solution, or hints toward it, in comments of the starter files."""
+
+ProgressFn = Callable[[int, str, str], None]  # (step, status, detail); status: active | done | retry
+STEPS = ["Draft the question", "Check the tests fail on the starter code",
+         "Check the reference solution passes", "Write files to your workspace"]
+
+
+class GenerationError(Exception):
+    pass
+
+
+@dataclass
+class Spec:
+    kind: str = "coding"
+    language: str = "Python"
+    topics: list[str] = field(default_factory=list)
+    custom_topic: str = ""
+    difficulty: str = "medium"
+    minutes: int = 45
+    focus: str = ""                      # e.g. the scorecard's next_focus, for "practise this gap"
+    gaps: list[str] = field(default_factory=list)   # recurring gap tags from past sessions
+    avoid_titles: list[str] = field(default_factory=list)
+
+
+@dataclass
+class Generated:
+    id: str
+    challenge: Challenge
+    summary: str
+    files: list[str]
+    attempts: int
+    spec: Spec
+
+    def preview(self) -> dict:
+        fmt = get_format(self.spec.kind)
+        tags = [fmt.label, *self.spec.topics, *([self.spec.custom_topic] if self.spec.custom_topic else []),
+                self.spec.language, self.spec.difficulty.capitalize()]
+        return {"id": self.id, "title": self.challenge.title, "summary": self.summary, "files": self.files,
+                "folder": str(self.challenge.folder), "kind": self.spec.kind, "language": self.spec.language,
+                "minutes": self.spec.minutes, "tags": tags, "attempts": self.attempts}
+
+
+# ---- toolchains -----------------------------------------------------------------
+
+def _node_version() -> tuple[int, int] | None:
+    try:
+        out = subprocess.run(["node", "--version"], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    m = re.match(r"v(\d+)\.(\d+)", out.strip())
+    return (int(m.group(1)), int(m.group(2))) if m else None
+
+
+def available_languages() -> list[dict]:
+    """Which languages can run tests on this machine. The setup screen greys out the rest."""
+    out = []
+    for name, info in LANGUAGES.items():
+        missing = [t for t in info["needs"] if shutil.which(t) is None]
+        reason = f"needs {', '.join(missing)} on your PATH" if missing else ""
+        if not missing and "min_node" in info:
+            v = _node_version()
+            need = info["min_node"]
+            if v is None or v < need:
+                reason = f"needs Node {need[0]}.{need[1]} or newer"
+        out.append({"name": name, "available": not reason, "reason": reason})
+    return out
+
+
+# ---- the draft --------------------------------------------------------------------
+
+def build_prompt(spec: Spec) -> str:
+    lang = LANGUAGES[spec.language]
+    fmt = get_format(spec.kind, spec.minutes)
+    topics = ", ".join([*spec.topics, *([spec.custom_topic] if spec.custom_topic else [])]) or "any topic that suits the type"
+    lines = [
+        f"Challenge type: {KIND_BRIEF[spec.kind]}",
+        f"Topics: {topics}.",
+        f"Difficulty: {DIFFICULTY.get(spec.difficulty, DIFFICULTY['medium'])}",
+        f"Length: a {spec.minutes}-minute interview with these stages: "
+        + "; ".join(f"{s.name} {s.budget_s // 60} min" for s in fmt.stages)
+        + ". Size the work so a strong candidate finishes comfortably.",
+    ]
+    if spec.kind != "review":
+        lines.append(f"Language: {spec.language}. {lang['how']} Tests run with: {lang['test_command']}")
+        lines.append("Write 5 to 12 focused test cases, including edge cases.")
+    else:
+        lines.append(f"Language of the code in the diff: {spec.language}.")
+    if spec.focus:
+        lines.append(f"The candidate wants to practise this: {spec.focus}. Make the challenge exercise it.")
+    if spec.gaps:
+        lines.append("The candidate's recurring weak spots (design so these come up naturally): " + ", ".join(spec.gaps))
+    if spec.avoid_titles:
+        lines.append("Make it clearly different from these earlier challenges: " + "; ".join(spec.avoid_titles))
+    return "\n".join(lines)
+
+
+def _safe_rel(path: str) -> str:
+    p = PurePosixPath(path.replace("\\", "/"))
+    if p.is_absolute() or not p.parts or any(part in ("..", "") for part in p.parts) or ":" in p.parts[0]:
+        raise ValueError(f"unsafe path '{path}'")
+    return str(p)
+
+
+def _is_test_file(rel: str) -> bool:
+    name = PurePosixPath(rel).name.lower()
+    return "test" in name or "/test/" in f"/{rel.lower()}" or rel.lower().startswith(("tests/", "src/test/"))
+
+
+def check_shape(draft: dict, spec: Spec) -> list[str]:
+    errors = []
+    for key in ("title", "summary", "statement"):
+        if not isinstance(draft.get(key), str) or not draft[key].strip():
+            errors.append(f"'{key}' must be a non-empty string")
+    starter, solution = draft.get("starter_files"), draft.get("solution_files") or {}
+    if not isinstance(starter, dict) or not starter:
+        return errors + ["'starter_files' must be a non-empty object of path -> content"]
+    if not isinstance(solution, dict):
+        return errors + ["'solution_files' must be an object of path -> content"]
+    if len(starter) + len(solution) > MAX_FILES * 2 or len(starter) > MAX_FILES:
+        errors.append(f"too many files (at most {MAX_FILES} starter files)")
+    for group in (starter, solution):
+        for path, content in group.items():
+            try:
+                _safe_rel(path)
+            except ValueError as e:
+                errors.append(str(e))
+            if not isinstance(content, str):
+                errors.append(f"content of '{path}' must be a string")
+            elif len(content) > MAX_FILE_CHARS:
+                errors.append(f"'{path}' is too long")
+    if spec.kind == "review":
+        for need in ("PR.diff", "CONTEXT.md"):
+            if need not in starter:
+                errors.append(f"code review needs '{need}' in starter_files")
+        if not isinstance(draft.get("issues"), list) or len(draft["issues"]) < 3:
+            errors.append("code review needs at least 3 planted 'issues'")
+    else:
+        if not solution:
+            errors.append("'solution_files' is empty: include the files the reference solution changes")
+        if not any(_is_test_file(p) for p in starter):
+            errors.append("no test files in starter_files")
+        for p in solution:
+            if _is_test_file(p) and starter.get(p) != solution[p]:
+                errors.append(f"solution_files changes the test file '{p}': the solution must pass the same tests")
+    return errors
+
+
+def _write(root: Path, files: dict[str, str]) -> None:
+    for rel, content in files.items():
+        dest = root / _safe_rel(rel)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(content)
+
+
+def validate_with_tests(draft: dict, spec: Spec, progress: ProgressFn, timeout_s: int = 180) -> list[str]:
+    """Run the tests on the starter (must fail) and on the reference (must pass), in a throwaway folder."""
+    cmd = LANGUAGES[spec.language]["test_command"]
+    with tempfile.TemporaryDirectory(prefix="mi-gen-") as tmp:
+        root = Path(tmp)
+        _write(root, draft["starter_files"])
+        progress(1, "active", "")
+        before = run_tests(root, cmd, timeout_s)
+        if before.ok:
+            return ["The tests PASS on the starter code, so there is nothing to do. Stubs must not solve the task, "
+                    "and the tests must check the required behaviour."]
+        if before.passed + before.failed == 0:
+            return ["The tests did not run on the starter code (build or import error?). The starter must build "
+                    "and run, with stubs that make the tests fail on assertions. Output:\n" + before.output_tail[-2500:]]
+        progress(1, "done", f"{before.failed or 'some'} failing, as expected")
+        progress(2, "active", "")
+        _write(root, draft["solution_files"])
+        after = run_tests(root, cmd, timeout_s)
+        if not after.ok:
+            return ["The tests FAIL with the reference solution applied. Fix the solution or the tests so the "
+                    "solution passes every test. Output:\n" + after.output_tail[-3000:]]
+        progress(2, "done", f"{after.passed} passing")
+    return []
+
+
+def answer_key(starter: dict[str, str], solution: dict[str, str], issues: list[str] | None) -> str:
+    if issues:
+        return "Planted issues the candidate should find:\n" + "\n".join(f"+ {i}" for i in issues)
+    chunks = []
+    for rel in sorted(solution):
+        chunks.append("".join(difflib.unified_diff(
+            starter.get(rel, "").splitlines(keepends=True), solution[rel].splitlines(keepends=True),
+            fromfile=f"a/{rel}", tofile=f"b/{rel}")))
+    return "\n".join(c for c in chunks if c)
+
+
+def _slug(title: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:48] or "challenge"
+
+
+def generate(llm: LLMClient, spec: Spec, workspace_root: Path, data_dir: Path,
+             progress: ProgressFn = lambda *_: None) -> Generated:
+    if spec.kind not in KIND_BRIEF:
+        raise GenerationError(f"Unknown challenge type '{spec.kind}'")
+    if spec.language not in LANGUAGES:
+        raise GenerationError(f"Unsupported language '{spec.language}'")
+
+    history: list = [UserMsg(build_prompt(spec))]
+    draft: dict = {}
+    problems: list[str] = []
+    for attempt in range(1, MAX_ATTEMPTS + 1):
+        progress(0, "active" if attempt == 1 else "retry", "" if attempt == 1 else f"Attempt {attempt}: fixing the draft")
+        reply = llm.complete(SYSTEM, history, None)
+        try:
+            draft = extract_json(reply.text)
+            problems = check_shape(draft, spec)
+        except (ValueError, json.JSONDecodeError) as e:
+            problems = [f"not a valid JSON object: {e}"]
+        if not problems:
+            progress(0, "done", draft["title"])
+            if get_format(spec.kind).uses_tests:
+                problems = validate_with_tests(draft, spec, progress)
+        if not problems:
+            break
+        history += [AssistantMsg(reply.text),
+                    UserMsg("That challenge failed its checks:\n- " + "\n- ".join(problems)
+                            + "\nReturn the complete corrected JSON object only.")]
+    else:
+        raise GenerationError(f"Couldn't produce a working challenge after {MAX_ATTEMPTS} attempts: " + "; ".join(problems)[:600])
+
+    progress(3, "active", "")
+    gid = uuid.uuid4().hex[:8]
+    slug = _slug(draft["title"])
+    folder = workspace_root / "mock-interviews" / f"{date.today().isoformat()}-{slug}"
+    if folder.exists():
+        folder = folder.with_name(f"{folder.name}-{gid}")
+    starter = {_safe_rel(k): v for k, v in draft["starter_files"].items()}
+    starter.setdefault("PROBLEM.md", draft["statement"])
+    _write(folder, starter)
+    solution = {_safe_rel(k): v for k, v in (draft.get("solution_files") or {}).items()}
+    issues = draft.get("issues") if spec.kind == "review" else None
+
+    # The reference lives outside the workspace, with the spec, so a session can be traced back to how it was made.
+    ref_dir = data_dir / "generated" / f"{folder.name}"
+    _write(ref_dir / "reference", solution)
+    (ref_dir / "challenge.json").write_text(json.dumps({"spec": spec.__dict__, "draft": draft, "attempts": attempt}, indent=1))
+
+    challenge = Challenge(
+        repo_root=folder, folder=folder, title=draft["title"].strip(), statement=draft["statement"][:6000],
+        answer_diff=answer_key(starter, solution, issues) or None, kind=spec.kind,
+        test_command=None if spec.kind == "review" else LANGUAGES[spec.language]["test_command"],
+        language=spec.language,
+    )
+    progress(3, "done", str(folder))
+    return Generated(gid, challenge, draft["summary"].strip(), sorted(starter), attempt, spec)

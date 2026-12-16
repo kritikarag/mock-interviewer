@@ -118,6 +118,11 @@ class BridgeClient:
 # ---- server -----------------------------------------------------------------------
 
 def main() -> None:
+    # The extension speaks UTF-8. Windows would otherwise default the pipes to a legacy code page
+    # and garble (or crash on) any non-ASCII text from the model.
+    for stream in (sys.stdin, sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     peer = RpcPeer()
     state: dict = {"session": None, "generated": {}}
 
@@ -131,7 +136,7 @@ def main() -> None:
         p = DATA_DIR / "gap-profile.json"
         if not p.exists():
             return []
-        profile = json.loads(p.read_text())
+        profile = json.loads(p.read_text(encoding="utf-8"))
         return [t for t, _ in sorted(profile.items(), key=lambda kv: -kv[1].get("count", 0))[:limit]]
 
     def gen(p: dict) -> dict:

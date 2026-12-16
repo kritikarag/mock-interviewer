@@ -70,7 +70,7 @@ def save(s) -> Path:
     p = _path(s.data_dir)
     p.parent.mkdir(parents=True, exist_ok=True)
     tmp = p.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data))
+    tmp.write_text(json.dumps(data), encoding="utf-8")
     tmp.replace(p)  # atomic: a crash mid-write never leaves half a file
     return p
 
@@ -80,7 +80,7 @@ def load(data_dir: Path) -> dict | None:
     if not p.exists():
         return None
     try:
-        data = json.loads(p.read_text())
+        data = json.loads(p.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return None
     if data.get("version") != VERSION or not Path(data["challenge"]["folder"]).is_dir():

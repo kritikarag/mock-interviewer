@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import difflib
 import json
+import os
 import re
 import shlex
 import shutil
@@ -41,17 +42,24 @@ from ..agent.grader import extract_json
 from ..formats import get as get_format
 from ..llm.base import AssistantMsg, LLMClient, UserMsg
 from ..workspace.tests import run_tests
+from . import cpp_scaffold
 from .bughunt import Challenge
 
 MAX_ATTEMPTS = 3
 MAX_FILES = 12
 MAX_FILE_CHARS = 60_000
 
+
+def _quote(path: str) -> str:
+    """Quote a program path for the shell that run_tests uses: cmd.exe on Windows, sh elsewhere."""
+    return subprocess.list2cmdline([path]) if os.name == "nt" else shlex.quote(path)
+
+
 # What the generator needs to know per language: how tests are written and run.
 # Test frameworks are ones that ship with the toolchain, so nothing needs installing.
 LANGUAGES: dict[str, dict] = {
     "Python": {
-        "needs": [], "test_command": f"{shlex.quote(sys.executable)} -m unittest discover -v",
+        "needs": [], "test_command": f"{_quote(sys.executable)} -m unittest discover -v",
         "how": "Use only the standard library. Tests use unittest in files named test_*.py at the top level "
                "of the folder, importing the solution module by name.",
     },
@@ -83,11 +91,13 @@ LANGUAGES: dict[str, dict] = {
                "maven-surefire-plugin 3.2.5, Java 17. Code in src/main/java, tests in src/test/java.",
     },
     "C++": {
-        "needs": ["cmake"], "test_command": "cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug && cmake --build build "
-                                            "&& ctest --test-dir build --output-on-failure",
-        "how": "C++17 with CMake. CMakeLists.txt builds a test executable per test file and registers each with "
-               "add_test. Tests use plain assert-style checks that print the failing case and return non-zero. "
-               "No third-party libraries.",
+        # --config and -C pick the Debug build on multi-config generators (Visual Studio, Xcode);
+        # single-config generators (Make, Ninja) ignore them.
+        "needs": ["cmake"], "needs_cxx": True,
+        "test_command": "cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug && cmake --build build --config Debug "
+                        "&& ctest --test-dir build -C Debug --output-on-failure",
+        "how": cpp_scaffold.HOW,
+        "scaffold": cpp_scaffold.FILES,
     },
 }
 
@@ -183,11 +193,23 @@ def _node_version() -> tuple[int, int] | None:
     return (int(m.group(1)), int(m.group(2))) if m else None
 
 
+def _has_cxx_compiler() -> bool:
+    if any(shutil.which(c) for c in ("c++", "g++", "clang++", "cl")):
+        return True
+    if os.name == "nt":
+        # Visual Studio isn't on PATH outside a developer prompt, but CMake finds it through vswhere.
+        base = os.environ.get("ProgramFiles(x86)") or r"C:\Program Files (x86)"
+        return Path(base, "Microsoft Visual Studio", "Installer", "vswhere.exe").exists()
+    return False
+
+
 def available_languages() -> list[dict]:
     """Which languages can run tests on this machine. The setup screen greys out the rest."""
     out = []
     for name, info in LANGUAGES.items():
         missing = [t for t in info["needs"] if shutil.which(t) is None]
+        if info.get("needs_cxx") and not _has_cxx_compiler():
+            missing.append("a C++ compiler (Xcode Command Line Tools, Visual Studio Build Tools, GCC or Clang)")
         reason = f"needs {', '.join(missing)} on your PATH" if missing else ""
         if not missing and "min_node" in info:
             v = _node_version()
@@ -271,6 +293,8 @@ def check_shape(draft: dict, spec: Spec) -> list[str]:
             errors.append("'solution_files' is empty: include the files the reference solution changes")
         if not any(_is_test_file(p) for p in starter):
             errors.append("no test files in starter_files")
+        if spec.language == "C++" and not any(re.fullmatch(r"tests/[^/]+\.(cpp|cc)", p) for p in starter):
+            errors.append("C++ tests must be .cpp files directly in tests/ (for example tests/test_cache.cpp)")
         for p in solution:
             if _is_test_file(p) and starter.get(p) != solution[p]:
                 errors.append(f"solution_files changes the test file '{p}': the solution must pass the same tests")
@@ -281,13 +305,54 @@ def _write(root: Path, files: dict[str, str]) -> None:
     for rel, content in files.items():
         dest = root / _safe_rel(rel)
         dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_text(content)
+        dest.write_text(content, encoding="utf-8", newline="\n")
 
 
-def validate_with_tests(draft: dict, spec: Spec, progress: ProgressFn, timeout_s: int = 180) -> list[str]:
+_BUILD_ERROR = re.compile(
+    r"(\berror\b|fatal error|undefined reference|Undefined symbols|ld: |LNK\d{4}|CMake Error|No tests were found"
+    r"|SyntaxError|ModuleNotFoundError|ImportError|Cannot find module|cannot find symbol|could not compile)", re.I)
+
+
+def key_errors(output: str, limit: int = 20) -> list[str]:
+    """The lines of a build or test log that say what broke, so they survive any trimming."""
+    lines = [ln.rstrip() for ln in output.splitlines() if _BUILD_ERROR.search(ln)]
+    seen, out = set(), []
+    for ln in lines:
+        if ln not in seen:
+            seen.add(ln)
+            out.append(ln[:300])
+    return out[:limit]
+
+
+def _did_not_run(output: str, language: str) -> str:
+    if "No tests were found" in output:
+        what = "The build worked but no tests were registered, so nothing ran."
+    elif language == "C++":
+        what = "The starter code did not compile or link, so no tests ran."
+    else:
+        what = "The tests did not run on the starter code (build or import error?)."
+    errs = key_errors(output)
+    return (what + " The starter must build and run, with stubs that make the tests fail on their checks."
+            + ("\nErrors:\n" + "\n".join(errs) if errs else "")
+            + "\nEnd of the output:\n" + output[-2000:])
+
+
+def apply_scaffold(draft: dict, language: str) -> None:
+    """Swap in the build files the tool owns for this language, whatever the model wrote."""
+    scaffold = LANGUAGES.get(language, {}).get("scaffold") or {}
+    if not scaffold or not isinstance(draft.get("starter_files"), dict):
+        return
+    draft["starter_files"].update(scaffold)
+    if isinstance(draft.get("solution_files"), dict):
+        for rel in scaffold:
+            draft["solution_files"].pop(rel, None)
+
+
+def validate_with_tests(draft: dict, spec: Spec, progress: ProgressFn, timeout_s: int = 300) -> list[str]:
     """Run the tests on the starter (must fail) and on the reference (must pass), in a throwaway folder."""
     cmd = LANGUAGES[spec.language]["test_command"]
-    with tempfile.TemporaryDirectory(prefix="mi-gen-") as tmp:
+    # ignore_cleanup_errors: on Windows a just-exited test program can keep a file locked for a moment.
+    with tempfile.TemporaryDirectory(prefix="mi-gen-", ignore_cleanup_errors=True) as tmp:
         root = Path(tmp)
         _write(root, draft["starter_files"])
         progress(1, "active", "")
@@ -296,15 +361,16 @@ def validate_with_tests(draft: dict, spec: Spec, progress: ProgressFn, timeout_s
             return ["The tests PASS on the starter code, so there is nothing to do. Stubs must not solve the task, "
                     "and the tests must check the required behaviour."]
         if before.passed + before.failed == 0:
-            return ["The tests did not run on the starter code (build or import error?). The starter must build "
-                    "and run, with stubs that make the tests fail on assertions. Output:\n" + before.output_tail[-2500:]]
+            return [_did_not_run(before.output_tail, spec.language)]
         progress(1, "done", f"{before.failed or 'some'} failing, as expected")
         progress(2, "active", "")
         _write(root, draft["solution_files"])
         after = run_tests(root, cmd, timeout_s)
         if not after.ok:
+            errs = key_errors(after.output_tail)
             return ["The tests FAIL with the reference solution applied. Fix the solution or the tests so the "
-                    "solution passes every test. Output:\n" + after.output_tail[-3000:]]
+                    "solution passes every test." + ("\nErrors:\n" + "\n".join(errs) if errs else "")
+                    + "\nEnd of the output:\n" + after.output_tail[-2500:]]
         progress(2, "done", f"{after.passed} passing")
     return []
 
@@ -324,6 +390,23 @@ def _slug(title: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-")[:48] or "challenge"
 
 
+def _failure_message(spec: Spec, problems: list[str], data_dir: Path) -> str:
+    """A short message for the panel, with the full story in a log file."""
+    log = data_dir / "generated" / "last-failure.log"
+    try:
+        log.parent.mkdir(parents=True, exist_ok=True)
+        log.write_text(f"{spec.language} {spec.kind} challenge, {MAX_ATTEMPTS} attempts.\n\n" + "\n\n".join(problems),
+                       encoding="utf-8")
+        where = f" Full log: {log}"
+    except OSError:
+        where = ""
+    first = problems[0].split("\n", 1)[0] if problems else "unknown problem"
+    rest = "\n".join(problems).split("\n", 1)[1] if "\n" in "\n".join(problems) else ""
+    errs = key_errors(rest, limit=3)
+    detail = (" First error: " + " | ".join(e.strip() for e in errs)) if errs else ""
+    return f"Couldn't produce a working {spec.language} challenge after {MAX_ATTEMPTS} attempts. {first}{detail[:500]}{where}"
+
+
 def generate(llm: LLMClient, spec: Spec, workspace_root: Path, data_dir: Path,
              progress: ProgressFn = lambda *_: None) -> Generated:
     if spec.kind not in KIND_BRIEF:
@@ -339,6 +422,7 @@ def generate(llm: LLMClient, spec: Spec, workspace_root: Path, data_dir: Path,
         reply = llm.complete(SYSTEM, history, None)
         try:
             draft = extract_json(reply.text)
+            apply_scaffold(draft, spec.language)
             problems = check_shape(draft, spec)
         except (ValueError, json.JSONDecodeError) as e:
             problems = [f"not a valid JSON object: {e}"]
@@ -352,7 +436,7 @@ def generate(llm: LLMClient, spec: Spec, workspace_root: Path, data_dir: Path,
                     UserMsg("That challenge failed its checks:\n- " + "\n- ".join(problems)
                             + "\nReturn the complete corrected JSON object only.")]
     else:
-        raise GenerationError(f"Couldn't produce a working challenge after {MAX_ATTEMPTS} attempts: " + "; ".join(problems)[:600])
+        raise GenerationError(_failure_message(spec, problems, data_dir))
 
     progress(3, "active", "")
     gid = uuid.uuid4().hex[:8]
@@ -369,7 +453,8 @@ def generate(llm: LLMClient, spec: Spec, workspace_root: Path, data_dir: Path,
     # The reference lives outside the workspace, with the spec, so a session can be traced back to how it was made.
     ref_dir = data_dir / "generated" / f"{folder.name}"
     _write(ref_dir / "reference", solution)
-    (ref_dir / "challenge.json").write_text(json.dumps({"spec": spec.__dict__, "draft": draft, "attempts": attempt}, indent=1))
+    (ref_dir / "challenge.json").write_text(
+        json.dumps({"spec": spec.__dict__, "draft": draft, "attempts": attempt}, indent=1), encoding="utf-8")
 
     challenge = Challenge(
         repo_root=folder, folder=folder, title=draft["title"].strip(), statement=draft["statement"][:6000],

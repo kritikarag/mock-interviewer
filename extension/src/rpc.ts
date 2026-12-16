@@ -13,7 +13,7 @@ export class PythonCore {
 
   constructor(python: string, pythonDir: string, private log: (s: string) => void) {
     this.proc = spawn(python, ['-m', 'mockinterviewer.rpc'], {
-      env: { ...process.env, PYTHONPATH: pythonDir, PYTHONUNBUFFERED: '1' },
+      env: { ...process.env, PYTHONPATH: pythonDir, PYTHONUNBUFFERED: '1', PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' },
     });
     readline.createInterface({ input: this.proc.stdout }).on('line', (line) => this.onLine(line));
     this.proc.stderr.on('data', (d) => this.log(d.toString()));       // Python logs go to stderr

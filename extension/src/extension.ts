@@ -191,7 +191,9 @@ export function activate(ctx: vscode.ExtensionContext) {
 // PROBLEM.md plus the main file to edit (the first one that isn't a test, doc or build file).
 function filesToOpen(files: string[]): string[] {
   if (files.includes('PR.diff')) return ['PROBLEM.md', 'PR.diff', ...(files.includes('REVIEW.md') ? ['REVIEW.md'] : [])];
-  const main = files.find((f) => !/test|\.md$|\.json$|\.toml$|\.xml$|\.mod$|CMakeLists|\.diff$/i.test(f))
+  const code = files.filter((f) => !/test|\.md$|\.json$|\.toml$|\.xml$|\.mod$|CMakeLists|\.diff$/i.test(f));
+  // The file to write code in: prefer src/ (for C++ that's the .cpp, not the header in include/).
+  const main = code.find((f) => f.startsWith('src/') && !/\.(h|hpp)$/i.test(f)) ?? code[0]
     ?? files.find((f) => f !== 'PROBLEM.md');
   return ['PROBLEM.md', ...(main ? [main] : [])];
 }

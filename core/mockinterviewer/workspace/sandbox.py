@@ -38,7 +38,7 @@ class Sandbox:
             raise SandboxError(f"'{rel}' is not a file")
         if p.stat().st_size > MAX_FILE_BYTES:
             raise SandboxError(f"'{rel}' is too large to read")
-        return p.read_text(errors="replace")
+        return p.read_text(encoding="utf-8", errors="replace")
 
     def list_files(self) -> list[str]:
         out = []

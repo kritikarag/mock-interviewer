@@ -2,7 +2,7 @@
 import json, time, sys
 from pathlib import Path
 b = Path(sys.argv[1])
-draft = {"title": "Sum of list", "summary": "Add numbers.", "statement": "# Sum of list\nImplement total(xs).",
+draft = {"title": "Sum of list", "summary": "Add numbers.", "statement": "# Sum of list\nAdd up numbers.\n## Task\nImplement total(xs).\n## Function signature\n```python\ndef total(xs): ...\n```\n## Interface\nSame as above.\n## Examples\n### Example 1\n**Input:** [1, 2]\n**Output:** 3\n**Explanation:** 1 + 2 = 3.\n### Example 2\n**Input:** []\n**Output:** 0\n**Explanation:** empty sum.\n## Constraints\n0 <= n <= 100\n",
  "starter_files": {"total.py": "def total(xs):\n    return -1\n", "test_total.py": "import unittest\nfrom total import total\n\nclass T(unittest.TestCase):\n    def test_a(self):\n        self.assertEqual(total([1, 2]), 3)\n    def test_empty(self):\n        self.assertEqual(total([]), 0)\n"},
  "solution_files": {"total.py": "def total(xs):\n    return sum(xs)\n"}}
 while not (b / "DONE").exists():

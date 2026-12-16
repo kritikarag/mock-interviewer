@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.4
+
+- Clearer questions. Every problem now follows a set layout: context, the task, the exact function signature or interface, 2 or 3 worked examples (input, output and a step-by-step explanation you can trace by hand), constraints and notes. Debugging questions read like a real bug report, with expected and actual values. Every worked example is also one of the tests, so its answer is guaranteed right.
+- The problem opens rendered (headings, examples, code) beside your code, instead of as raw Markdown.
+
 ## 0.2.3
 
 - Speak instead of typing: a mic button next to the message box. In **Talk** mode, what you say appears in the box as you speak; click the mic again to send it. In **Think aloud** mode, each pause adds what you said to your notes while you keep talking. Pausing the interview stops listening and keeps your words unsent. Uses VS Code's own dictation (on-device after a one-time download; some systems need the free "VS Code Speech" extension), shown in a small "Speak here" editor beside your code.

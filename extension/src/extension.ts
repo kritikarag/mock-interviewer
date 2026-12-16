@@ -217,20 +217,27 @@ async function hideChallengeFiles() {
   const root = path.resolve(active.folder) + path.sep;
   const tabs = vscode.window.tabGroups.all.flatMap((g) => g.tabs).filter((t) => {
     const uri = (t.input as any)?.uri as vscode.Uri | undefined;
-    return uri?.scheme === 'file' && path.resolve(uri.fsPath).startsWith(root);
+    if (uri?.scheme === 'file') return path.resolve(uri.fsPath).startsWith(root);
+    // The rendered problem statement is a Markdown preview tab, which has no file uri: match it by title.
+    return t.input instanceof vscode.TabInputWebview && active!.files.some((f) => f.endsWith('.md') && t.label.includes(path.basename(f)));
   });
   if (tabs.length) await vscode.window.tabGroups.close(tabs, true);
 }
 
 async function showChallengeFiles() {
   if (!active) return;
-  for (const [i, rel] of active.files.entries()) {
-    const uri = vscode.Uri.file(path.join(active.folder, rel));
-    try {
-      await vscode.window.showTextDocument(uri, { preview: false, preserveFocus: i < active.files.length - 1 });
-    } catch {
-      /* a file the generator didn't create: skip it */
-    }
+  const uri = (rel: string) => vscode.Uri.file(path.join(active!.folder, rel));
+  const code = active.files.filter((f) => f !== 'PROBLEM.md');
+  for (const rel of code) {
+    try { await vscode.window.showTextDocument(uri(rel), { preview: false, viewColumn: vscode.ViewColumn.One }); } catch { /* not created: skip */ }
+  }
+  if (active.files.includes('PROBLEM.md')) {
+    // The problem, rendered (headings, worked examples, code blocks), beside the code so both stay in view.
+    const shown = await vscode.commands.executeCommand(code.length ? 'markdown.showPreviewToSide' : 'markdown.showPreview', uri('PROBLEM.md'))
+      .then(() => true, () => false);
+    if (!shown) await vscode.window.showTextDocument(uri('PROBLEM.md'), { preview: false, viewColumn: vscode.ViewColumn.Beside });
+    // Put the cursor back in the code.
+    if (code.length) { try { await vscode.window.showTextDocument(uri(code[code.length - 1]), { viewColumn: vscode.ViewColumn.One }); } catch { /* */ } }
   }
 }
 

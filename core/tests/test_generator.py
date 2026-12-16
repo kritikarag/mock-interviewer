@@ -27,9 +27,20 @@ TESTS = (
 )
 
 
+ALGO_STATEMENT = (
+    "# Merge booking windows\nA calendar merges overlapping bookings.\n## Task\nImplement merge().\n"
+    "## Function signature\n```python\ndef merge(intervals): ...\n```\n## Examples\n"
+    "### Example 1\n**Input:** [[1,3],[2,6],[8,10]]\n**Output:** [[1,6],[8,10]]\n**Explanation:** 1-3 and 2-6 overlap.\n"
+    "### Example 2\n**Input:** []\n**Output:** []\n**Explanation:** nothing to merge.\n"
+    "## Constraints\n0 <= n <= 10^5\n"
+)
+CODING_STATEMENT = ALGO_STATEMENT.replace("## Function signature", "## Interface")
+REVIEW_STATEMENT = "# Review\n## The change\nAdds endpoints.\n## What to do\nReview PR.diff.\n"
+
+
 def draft(**over):
     d = {"title": "Merge booking windows", "summary": "Merge overlapping intervals.",
-         "statement": "# Merge booking windows\nImplement merge().",
+         "statement": ALGO_STATEMENT,
          "starter_files": {"intervals.py": STUB, "test_intervals.py": TESTS},
          "solution_files": {"intervals.py": SOLVED}}
     d.update(over)
@@ -109,7 +120,7 @@ BROKEN_CMAKE = "cmake_minimum_required(VERSION 3.10)\nproject(x)\nadd_executable
 
 
 def cpp_draft(stub=CPP_STUB):
-    return {"title": "Sum it", "summary": "Add numbers.", "statement": "# Sum it",
+    return {"title": "Sum it", "summary": "Add numbers.", "statement": CODING_STATEMENT,
             "starter_files": {"CMakeLists.txt": BROKEN_CMAKE, "include/total.h": CPP_HEADER,
                               "src/total.cpp": stub, "tests/test_total.cpp": CPP_TEST},
             "solution_files": {"src/total.cpp": CPP_SOLVED, "CMakeLists.txt": BROKEN_CMAKE}}
@@ -182,10 +193,32 @@ def test_cpp_compile_error_is_reported_with_the_error_line():
 
 def test_code_review_question_is_written_without_reference_files(tmp_path):
     # Found with a real model: a review has no solution files, and saving its record crashed.
-    review = {"title": "Review: user endpoints", "summary": "Review a PR.", "statement": "# Review",
+    review = {"title": "Review: user endpoints", "summary": "Review a PR.", "statement": REVIEW_STATEMENT,
               "starter_files": {"PR.diff": "--- a/x\n+++ b/x\n", "CONTEXT.md": "ctx", "REVIEW.md": ""},
               "solution_files": {}, "issues": ["SQL injection", "Leaks password hash", "Swallows errors"]}
     g = generate(FakeLLM([Completion(json.dumps(review))]), Spec(kind="review", language="TypeScript"),
                  tmp_path / "ws", tmp_path / "data")
     assert list((tmp_path / "data" / "generated").glob("*/challenge.json"))
     assert "+ SQL injection" in g.challenge.answer_diff
+
+
+def test_statement_must_have_sections_and_worked_examples():
+    from mockinterviewer.content.generator import statement_errors
+    assert statement_errors("algorithms", ALGO_STATEMENT) == []
+    bare = "# Merge\nImplement merge().\n### Example 1\n**Input:** [] **Output:** []\n"
+    errs = statement_errors("algorithms", bare)
+    assert any("## Constraints" in e for e in errs)
+    assert any("at least 2 worked examples" in e for e in errs)
+    assert any("Example 1" in e and "explanation" in e for e in errs)
+
+
+def test_the_prompt_asks_for_the_layout_and_tested_examples():
+    from mockinterviewer.content.generator import build_prompt
+    p = build_prompt(Spec(kind="algorithms", language="Python"))
+    assert "### Example N" in p and "Every example MUST also be a test case" in p
+
+
+def test_example_fields_get_their_own_lines():
+    from mockinterviewer.content.generator import tidy_statement
+    assert tidy_statement("**Input:** 1\n**Output:** 2\n**Explanation:** x") == "**Input:** 1\n\n**Output:** 2\n\n**Explanation:** x"
+    assert tidy_statement("**Input:** 1\n\n**Output:** 2") == "**Input:** 1\n\n**Output:** 2"

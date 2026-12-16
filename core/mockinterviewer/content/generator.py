@@ -111,6 +111,65 @@ KIND_BRIEF = {
               "serious bugs to design problems, and list them in 'issues'. No tests and no solution_files.",
 }
 
+# How PROBLEM.md must be laid out, per challenge type. The candidate reads this first, so it has to be enough to
+# do a full mock walkthrough on paper: understand the task, trace the examples by hand, then code.
+_EXAMPLE_RULE = (
+    "Give 2 or 3 worked examples, each under its own '### Example N' heading with **Input:**, **Output:** and "
+    "**Explanation:** (a short step-by-step trace of how the output is reached, that a candidate could follow by "
+    "hand). Example 1 is a typical case; at least one other is an edge case. Every example MUST also be a test case "
+    "with exactly the same input and expected output, so the examples are guaranteed to be right."
+)
+STATEMENT_LAYOUT = {
+    "coding": "Layout of 'statement' (Markdown): '# <title>', then 1-2 paragraphs of realistic context (who needs this "
+              "and why), then '## Task' (what to build, as a short list of requirements), '## Interface' (the exact "
+              "signatures to implement, in a code block in the chosen language, with a one-line meaning for each "
+              "parameter and the return value), '## Examples' (" + _EXAMPLE_RULE + "), '## Constraints' (input sizes, "
+              "value ranges, error handling expected) and '## Notes' (assumptions and what is out of scope).",
+    "algorithms": "Layout of 'statement' (Markdown): '# <title>', a short story-style framing (1 paragraph), "
+                  "'## Task' (the precise problem), '## Function signature' (a code block in the chosen language), "
+                  "'## Examples' (" + _EXAMPLE_RULE + "), '## Constraints' (exact bounds, e.g. 1 <= n <= 10^5, so "
+                  "the candidate can reason about the target complexity) and '## Notes' (assumptions, tie-breaking "
+                  "rules). Do not state the target complexity or the algorithm to use.",
+    "debugging": "Layout of 'statement' (Markdown): '# <title>', '## Background' (what the code does and who uses it), "
+                 "'## Bug report' (written like a real ticket: steps to reproduce, **Expected:** and **Actual:** with "
+                 "concrete values), '## Your task' (find the root cause, fix it with the smallest change, explain it), "
+                 "'## Examples' of correct behaviour (2 or 3 '### Example N' with **Input:**, **Output:** and "
+                 "**Explanation:**; each is also a test case) and '## Where to look' (the files involved, without "
+                 "pointing at the bug). Never reveal the cause.",
+    "review": "Layout of 'statement' (Markdown): '# <title>', '## The change' (what the PR is meant to do, 1 paragraph), "
+              "'## What to do' (review PR.diff and write comments in REVIEW.md: file and line, the problem, why it "
+              "matters, a suggested fix; rank by severity) and '## What good looks like' (one example comment in "
+              "that format, about something NOT among the planted issues).",
+}
+
+
+def tidy_statement(statement: str) -> str:
+    """Put **Input:**, **Output:**, **Explanation:** (and Expected/Actual) on their own lines. Models often write them
+    on consecutive lines, which Markdown joins into one hard-to-read paragraph."""
+    return re.sub(r"[ \t]*\n?(?<!\n\n)(\*\*(?:Output|Explanation|Expected|Actual|Steps to reproduce):\*\*)", r"\n\n\1", statement)
+
+
+def statement_errors(kind: str, statement: str) -> list[str]:
+    """Check PROBLEM.md has the sections and worked examples a candidate needs for a walkthrough."""
+    if not isinstance(statement, str):
+        return []
+    need = {"coding": ["## Task", "## Interface", "## Examples", "## Constraints"],
+            "algorithms": ["## Task", "## Function signature", "## Examples", "## Constraints"],
+            "debugging": ["## Bug report", "## Your task", "## Examples"],
+            "review": ["## The change", "## What to do"]}.get(kind, [])
+    errs = [f"the statement is missing the '{h}' section" for h in need if h.lower() not in statement.lower()]
+    if kind in ("coding", "algorithms", "debugging"):
+        examples = re.split(r"(?im)^###\s*Example\b", statement)[1:]
+        if len(examples) < 2:
+            errs.append("the statement needs at least 2 worked examples, each under a '### Example N' heading")
+        for i, ex in enumerate(examples, 1):
+            body = ex.split("\n## ", 1)[0].lower()
+            missing = [w for w in ("input", "output", "explanation") if w not in body]
+            if missing:
+                errs.append(f"Example {i} in the statement is missing: {', '.join(missing)}")
+    return errs
+
+
 DIFFICULTY = {
     "easy": "Easy: a junior-level task, one main idea, few edge cases.",
     "medium": "Medium: a mid-level task with a couple of edge cases and a design choice to make.",
@@ -227,9 +286,11 @@ def build_prompt(spec: Spec) -> str:
         + "; ".join(f"{s.name} {s.budget_s // 60} min" for s in fmt.stages)
         + ". Size the work so a strong candidate finishes comfortably.",
     ]
+    lines.append(STATEMENT_LAYOUT[spec.kind])
     if spec.kind != "review":
         lines.append(f"Language: {spec.language}. {lang['how']} Tests run with: {lang['test_command']}")
-        lines.append("Write 5 to 12 focused test cases, including edge cases.")
+        lines.append("Write 5 to 12 focused test cases, including edge cases. The statement's worked examples are "
+                     "among them, with the same inputs and expected outputs.")
     else:
         lines.append(f"Language of the code in the diff: {spec.language}.")
     if spec.focus:
@@ -306,7 +367,7 @@ def layout_errors(language: str, starter: dict, solution: dict) -> list[str]:
 
 
 def check_shape(draft: dict, spec: Spec) -> list[str]:
-    errors = []
+    errors = statement_errors(spec.kind, draft.get("statement"))
     for key in ("title", "summary", "statement"):
         if not isinstance(draft.get(key), str) or not draft[key].strip():
             errors.append(f"'{key}' must be a non-empty string")
@@ -466,6 +527,8 @@ def generate(llm: LLMClient, spec: Spec, workspace_root: Path, data_dir: Path,
         reply = llm.complete(SYSTEM, history, None)
         try:
             draft = extract_json(reply.text)
+            if isinstance(draft.get("statement"), str):
+                draft["statement"] = tidy_statement(draft["statement"])
             apply_scaffold(draft, spec.language)
             problems = check_shape(draft, spec)
         except (ValueError, json.JSONDecodeError) as e:
@@ -489,7 +552,7 @@ def generate(llm: LLMClient, spec: Spec, workspace_root: Path, data_dir: Path,
     if folder.exists():
         folder = folder.with_name(f"{folder.name}-{gid}")
     starter = {_safe_rel(k): v for k, v in draft["starter_files"].items()}
-    starter.setdefault("PROBLEM.md", draft["statement"])
+    starter["PROBLEM.md"] = draft["statement"]  # the checked statement always wins over a model-written PROBLEM.md
     _write(folder, starter)
     solution = {_safe_rel(k): v for k, v in (draft.get("solution_files") or {}).items()}
     issues = draft.get("issues") if spec.kind == "review" else None

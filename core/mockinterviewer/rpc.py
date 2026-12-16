@@ -1,0 +1,157 @@
+"""JSON-RPC over stdio: how the VS Code extension and the Python agent talk.
+
+The extension starts `python -m mockinterviewer.rpc` and exchanges one JSON
+object per line over stdin/stdout, the same pattern language servers use.
+
+Traffic goes both ways:
+- extension -> python requests: session.start, session.message, session.end ...
+- python -> extension notifications: "event" (messages, hints, offers, state)
+- python -> extension requests: "llm.complete". The agent asks the extension
+  to call whichever model the user picked in VS Code (Copilot, BYOK, local).
+
+Because Python sends requests while handling a request, incoming messages are
+read on one thread and each request is handled on a worker thread. Otherwise
+the reader would block waiting for an llm.complete reply it can never read.
+stdout is shared, so every write takes a lock. Logs go to stderr, never stdout.
+"""
+from __future__ import annotations
+
+import itertools
+import json
+import sys
+import threading
+import traceback
+from concurrent.futures import Future, ThreadPoolExecutor
+from pathlib import Path
+from typing import Any, Callable
+
+from .content.bughunt import list_challenges, load_challenge
+from .llm.base import AssistantMsg, Completion, Msg, ToolCall, ToolResultsMsg, ToolSpec, UserMsg
+from .session import Session
+
+
+class RpcPeer:
+    def __init__(self, inp=sys.stdin, out=sys.stdout):
+        self.inp, self.out = inp, out
+        self._write_lock = threading.Lock()
+        self._ids = itertools.count(1)
+        self._pending: dict[int, Future] = {}
+        self._handlers: dict[str, Callable[[dict], Any]] = {}
+        self._pool = ThreadPoolExecutor(max_workers=4)
+
+    def on(self, method: str, fn: Callable[[dict], Any]) -> None:
+        self._handlers[method] = fn
+
+    def _send(self, obj: dict) -> None:
+        with self._write_lock:
+            self.out.write(json.dumps(obj) + "\n")
+            self.out.flush()
+
+    def notify(self, method: str, params: dict) -> None:
+        self._send({"jsonrpc": "2.0", "method": method, "params": params})
+
+    def request(self, method: str, params: dict, timeout: float = 300) -> Any:
+        rid = next(self._ids)
+        fut: Future = Future()
+        self._pending[rid] = fut
+        self._send({"jsonrpc": "2.0", "id": rid, "method": method, "params": params})
+        return fut.result(timeout=timeout)
+
+    def serve(self) -> None:
+        for line in self.inp:
+            if not line.strip():
+                continue
+            msg = json.loads(line)
+            if "method" in msg:                      # a request or notification for us
+                self._pool.submit(self._handle, msg)
+            elif msg.get("id") in self._pending:     # a reply to one of our requests
+                fut = self._pending.pop(msg["id"])
+                if "error" in msg:
+                    fut.set_exception(RuntimeError(msg["error"].get("message", "remote error")))
+                else:
+                    fut.set_result(msg.get("result"))
+
+    def _handle(self, msg: dict) -> None:
+        handler = self._handlers.get(msg["method"])
+        try:
+            if handler is None:
+                raise KeyError(f"unknown method {msg['method']}")
+            result = handler(msg.get("params") or {})
+            if "id" in msg:
+                self._send({"jsonrpc": "2.0", "id": msg["id"], "result": result})
+        except Exception as e:
+            traceback.print_exc(file=sys.stderr)
+            if "id" in msg:
+                self._send({"jsonrpc": "2.0", "id": msg["id"], "error": {"code": -32000, "message": f"{type(e).__name__}: {e}"}})
+
+
+# ---- the VS Code model bridge ---------------------------------------------------
+
+def msg_to_wire(m: Msg) -> dict:
+    if isinstance(m, UserMsg):
+        return {"role": "user", "text": m.text}
+    if isinstance(m, AssistantMsg):
+        return {"role": "assistant", "text": m.text,
+                "toolCalls": [{"id": c.id, "name": c.name, "input": c.input} for c in m.tool_calls]}
+    return {"role": "tool", "results": [{"id": r.id, "content": r.content} for r in m.results]}
+
+
+class BridgeClient:
+    """LLMClient that asks the VS Code extension to call the user's chosen model."""
+
+    def __init__(self, peer: RpcPeer, role: str, label: str = "VS Code model"):
+        self.peer, self.role, self.label = peer, role, label
+
+    def complete(self, system: str, messages: list[Msg], tools: list[ToolSpec] | None = None) -> Completion:
+        res = self.peer.request("llm.complete", {
+            "role": self.role,
+            "system": system,
+            "messages": [msg_to_wire(m) for m in messages],
+            "tools": [{"name": t.name, "description": t.description, "inputSchema": t.input_schema} for t in tools or []],
+        })
+        self.label = res.get("model", self.label)
+        return Completion(res.get("text", ""), [ToolCall(c["id"], c["name"], c.get("input") or {}) for c in res.get("toolCalls", [])])
+
+
+# ---- server -----------------------------------------------------------------------
+
+def main() -> None:
+    peer = RpcPeer()
+    state: dict[str, Session | None] = {"session": None}
+
+    def current() -> Session:
+        s = state["session"]
+        if s is None:
+            raise RuntimeError("no active session")
+        return s
+
+    def start(p: dict) -> dict:
+        repo = Path(p["repoRoot"])
+        folder = Path(p["folder"]) if p.get("folder") else list_challenges(repo)[0]
+        ch = load_challenge(repo, folder, p.get("answerBranch", "answer-key"))
+        s = Session(
+            ch, BridgeClient(peer, "interviewer"), BridgeClient(peer, "grader"),
+            lambda ev: peer.notify("event", ev),
+            test_command=p.get("testCommand") or None,
+            style=p.get("style", "strict"),
+            stuck_minutes=float(p.get("stuckMinutes", 10)),
+        )
+        state["session"] = s
+        s.start()
+        return {"challenge": ch.title, "folder": str(folder), "hasAnswerKey": ch.answer_diff is not None}
+
+    peer.on("challenges.list", lambda p: [str(x) for x in list_challenges(Path(p["repoRoot"]))])
+    peer.on("session.start", start)
+    peer.on("session.tick", lambda p: current().tick())
+    peer.on("session.message", lambda p: current().on_message(p["text"]))
+    peer.on("session.notes", lambda p: current().on_notes(p["text"]))
+    peer.on("session.acceptHint", lambda p: current().accept_hint())
+    peer.on("session.declineOffer", lambda p: current().decline_offer())
+    peer.on("session.runTests", lambda p: current().run_tests().summary())
+    peer.on("session.nextStage", lambda p: current().next_stage())
+    peer.on("session.end", lambda p: current().end())
+    peer.serve()
+
+
+if __name__ == "__main__":
+    main()

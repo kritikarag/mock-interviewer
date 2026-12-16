@@ -1,0 +1,119 @@
+{
+  "name": "mock-interviewer",
+  "displayName": "Mock Interviewer",
+  "description": "An agentic mock interviewer: watches you work, asks you to think aloud, offers hints when you're stuck, grades you against a rubric. Agent core in Python.",
+  "version": "0.1.0",
+  "publisher": "kritikarag",
+  "license": "MIT",
+  "icon": "images/icon.png",
+  "galleryBanner": {
+    "color": "#1C6657",
+    "theme": "dark"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/kritikarag/mock-interviewer.git",
+    "directory": "extension"
+  },
+  "bugs": {
+    "url": "https://github.com/kritikarag/mock-interviewer/issues"
+  },
+  "homepage": "https://github.com/kritikarag/mock-interviewer#readme",
+  "keywords": [
+    "interview",
+    "mock interview",
+    "debugging",
+    "agent",
+    "ai",
+    "practice",
+    "coding interview"
+  ],
+  "engines": {
+    "vscode": "^1.104.0"
+  },
+  "categories": [
+    "Education",
+    "AI"
+  ],
+  "main": "./out/extension.js",
+  "activationEvents": [],
+  "contributes": {
+    "commands": [
+      {
+        "command": "mockInterviewer.start",
+        "title": "Mock Interviewer: Start bug hunt round"
+      },
+      {
+        "command": "mockInterviewer.end",
+        "title": "Mock Interviewer: End session and grade"
+      },
+      {
+        "command": "mockInterviewer.pickModel",
+        "title": "Mock Interviewer: Choose model"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "mockInterviewer",
+          "title": "Mock Interviewer",
+          "icon": "$(mortar-board)"
+        }
+      ]
+    },
+    "views": {
+      "mockInterviewer": [
+        {
+          "type": "webview",
+          "id": "mockInterviewer.panel",
+          "name": "Interview"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Mock Interviewer",
+      "properties": {
+        "mockInterviewer.pythonPath": {
+          "type": "string",
+          "default": "",
+          "description": "Python 3.10+ used to run the agent core. Empty = the interpreter selected in the Python extension, then python3/python on PATH."
+        },
+        "mockInterviewer.testCommand": {
+          "type": "string",
+          "default": "",
+          "description": "Command that runs the challenge's tests, from the challenge folder. Empty = auto-detect."
+        },
+        "mockInterviewer.answerKeyBranch": {
+          "type": "string",
+          "default": "answer-key",
+          "description": "Git branch with the fixes. The interviewer reads it but never shows it to you."
+        },
+        "mockInterviewer.stuckMinutes": {
+          "type": "number",
+          "default": 10,
+          "description": "Minutes without progress before a hint is offered."
+        },
+        "mockInterviewer.style": {
+          "type": "string",
+          "enum": [
+            "strict",
+            "friendly"
+          ],
+          "default": "strict"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "bundle-python": "rm -rf python && mkdir python && cp -r ../core/mockinterviewer python/",
+    "vscode:prepublish": "npm run bundle-python && npm run compile",
+    "package": "vsce package"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "@types/vscode": "^1.104.0",
+    "@vscode/vsce": "^4.1.1",
+    "typescript": "^5.5.0"
+  }
+}

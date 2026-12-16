@@ -71,7 +71,7 @@ class Session:
         self._lock = threading.RLock()       # short state updates
         self._turn_lock = threading.Lock()   # one agent turn at a time
 
-        self.interviewer = Interviewer(interviewer_llm, interviewer_system(challenge, style), build_tools(self))
+        self.interviewer = Interviewer(interviewer_llm, interviewer_system(challenge, style, self._load_profile()), build_tools(self))
         self.interviewer_label = interviewer_llm.label
 
     # ---- helpers the tools use ----------------------------------------------

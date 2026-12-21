@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.5
+
+- The interviewer talks back: it reads its replies and hints aloud, and announces each new stage. It turns on by itself the first time you use the mic; the speaker button next to Pause turns it off and sets the speed and voice.
+- Hands-free: turn it on in the speaker menu and the mic starts listening as soon as the interviewer stops talking, like a real call.
+- Click the mic while the interviewer is talking to cut in. Pausing stops it mid-sentence, and "Play again" under any reply reads it once more.
+- Uses the voices already on your computer: nothing is sent anywhere. On macOS and Windows that's the system's voices; on Linux, espeak-ng or speech-dispatcher if the panel has no voices of its own. Code in a reply isn't read out; it says to look at the panel instead.
+
 ## 0.2.4
 
 - Clearer questions. Every problem now follows a set layout: context, the task, the exact function signature or interface, 2 or 3 worked examples (input, output and a step-by-step explanation you can trace by hand), constraints and notes. Debugging questions read like a real bug report, with expected and actual values. Every worked example is also one of the tests, so its answer is guaranteed right.

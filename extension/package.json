@@ -60,6 +60,10 @@
       {
         "command": "mockInterviewer.pickModel",
         "title": "Mock Interviewer: Choose model"
+      },
+      {
+        "command": "mockInterviewer._talkBackInfo",
+        "title": "Mock Interviewer: Talk-back info (tests)"
       }
     ],
     "viewsContainers": {
@@ -105,6 +109,43 @@
             "friendly"
           ],
           "default": "strict"
+        },
+        "mockInterviewer.talkBack.enabled": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Read the interviewer's replies and hints aloud. Turns on by itself the first time you use the mic, unless you've already set it."
+        },
+        "mockInterviewer.talkBack.handsFree": {
+          "type": "boolean",
+          "default": false,
+          "description": "Hands-free: when the interviewer finishes talking, start listening for your answer (click the mic to send it)."
+        },
+        "mockInterviewer.talkBack.rate": {
+          "type": "number",
+          "default": 1,
+          "minimum": 0.5,
+          "maximum": 2,
+          "description": "How fast the interviewer talks. 1 is normal."
+        },
+        "mockInterviewer.talkBack.voice": {
+          "type": "string",
+          "default": "",
+          "description": "Name of the voice to use. Empty = your computer's default voice."
+        },
+        "mockInterviewer.talkBack.engine": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "panel",
+            "system"
+          ],
+          "default": "auto",
+          "enumDescriptions": [
+            "The panel's voices if it has any, otherwise your computer's speech tool.",
+            "Only the panel's voices (they play on the computer you're sitting at, also over SSH or WSL).",
+            "Only your computer's speech tool: say on macOS, Windows speech on Windows, espeak-ng or spd-say on Linux."
+          ],
+          "description": "Where the interviewer's voice comes from."
         }
       }
     },
@@ -135,13 +176,17 @@
         {
           "command": "mockInterviewer.end",
           "when": "mockInterviewer.active"
+        },
+        {
+          "command": "mockInterviewer._talkBackInfo",
+          "when": "false"
         }
       ]
     }
   },
   "scripts": {
     "compile": "tsc -p ./",
-    "test": "tsc -p ./ && node scripts/check-webview.js",
+    "test": "tsc -p ./ && node scripts/check-webview.js && node scripts/check-talkback.js",
     "bundle-python": "node -e \"const fs=require('fs');fs.rmSync('python',{recursive:true,force:true});fs.cpSync('../core/mockinterviewer','python/mockinterviewer',{recursive:true,filter:(p)=>!p.includes('__pycache__')})\"",
     "vscode:prepublish": "npm run bundle-python && npm run compile",
     "package": "vsce package"

@@ -1,0 +1,41 @@
+# Checks the interviewer's voice (talk-back) on macOS, Windows and Linux:
+# - check-talkback.js: what gets read aloud, and that the system speech tool (say / Windows speech / espeak-ng)
+#   really produces audio, can be stopped, and never runs the text as a command.
+# - check-panel-voices.js: whether the panel's own browser voices (in Electron, VS Code's engine) exist and speak.
+name: Talk-back voice
+
+on:
+  pull_request:
+    paths: ["extension/**", ".github/workflows/talkback.yml"]
+  push:
+    branches: ["claude/**"]
+    paths: ["extension/**", ".github/workflows/talkback.yml"]
+
+jobs:
+  voice:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: extension
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq espeak-ng xvfb
+      - run: npm ci
+      - run: npm run compile
+      - name: System speech
+        run: node scripts/check-talkback.js
+        env:
+          REQUIRE_SPEECH: "1"
+      - name: Panel voices (Electron)
+        shell: bash
+        run: |
+          npm install --no-save electron@37
+          if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run -a npx electron --no-sandbox scripts/check-panel-voices.js; else npx electron scripts/check-panel-voices.js; fi

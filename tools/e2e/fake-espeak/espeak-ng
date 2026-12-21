@@ -1,0 +1,22 @@
+#!/usr/bin/env python3
+# Stand-in for espeak-ng in talkback.js (ENGINE=system): logs what the extension asked for to $TTS_LOG, then runs
+# the real espeak-ng with the same arguments, writing the audio to a .wav file (a test machine has no speakers).
+import json, os, signal, subprocess, sys, time
+log = os.environ.get("TTS_LOG", "/tmp/mi-tb/tts.log")
+text = sys.stdin.read()
+out = os.path.join(os.path.dirname(log), f"tts-{int(time.time() * 1000)}.wav")
+def write(entry):
+    with open(log, "a") as f:
+        f.write(json.dumps(entry) + "\n")
+write({"text": text, "args": " ".join(sys.argv[1:]), "wav": out, "t": time.time()})
+real = subprocess.Popen(["/usr/bin/espeak-ng", *sys.argv[1:], "-w", out], stdin=subprocess.PIPE)
+def killed(*_):
+    real.kill(); write({"killed": True, "t": time.time()}); sys.exit(0)
+signal.signal(signal.SIGTERM, killed)
+real.communicate(text.encode())
+# play time: about as long as the audio lasts
+try:
+    time.sleep(max(4.0, (os.path.getsize(out) - 44) / 44100))  # at least 4 s, so the test can see it speaking
+except OSError:
+    pass
+sys.exit(real.returncode)

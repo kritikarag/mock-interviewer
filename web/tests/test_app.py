@@ -16,7 +16,10 @@ from mockinterviewer.llm.base import Completion
 
 DRAFT = {
     "title": "Sum of list", "summary": "Add up a list of numbers.",
-    "statement": "# Sum of list\nImplement `total(xs)`, returning the sum of the numbers in `xs`.",
+    "statement": ("# Sum of list\nA small helper for a budgeting app.\n\n## Task\n- Implement `total(xs)`, returning the sum "
+                  "of the numbers in `xs`.\n\n## Interface\n```python\ndef total(xs: list[int]) -> int: ...\n```\n\n"
+                  "## Examples\n### Example 1\n**Input:** [1, 2]\n**Output:** 3\n**Explanation:** 1 + 2.\n"
+                  "### Example 2\n**Input:** []\n**Output:** 0\n**Explanation:** nothing to add.\n## Constraints\n- Up to 1,000 numbers.\n"),
     "starter_files": {"total.py": "def total(xs):\n    return -1\n",
                       "test_total.py": "import unittest\nfrom total import total\n\n\nclass T(unittest.TestCase):\n"
                                        "    def test_two(self):\n        self.assertEqual(total([1, 2]), 3)\n\n"

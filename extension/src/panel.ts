@@ -2,6 +2,8 @@
 // posts the user's actions back. Screens: setup -> generating -> preview ->
 // interview (with a pause overlay) -> scorecard. The timer ticks locally
 // between state events and stops while paused.
+import { speakable } from './speakable';
+
 export function panelHtml(): string {
   return /* html */ `<!DOCTYPE html>
 <html lang="en"><head><meta charset="UTF-8">
@@ -32,6 +34,33 @@ export function panelHtml(): string {
   #mic.rec { background: var(--accent); border-color: var(--accent); color: var(--on-accent); animation: pulse 1.4s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: .7; } }
   #voiceTip { font-size: 11.5px; color: var(--muted); display: none; }
+  /* talk-back */
+  .head { position: relative; }
+  .head .iconbtn { width: 32px; height: 32px; }
+  #tbBtn .off-only { display: none; } #tbBtn:not(.on) .on-only { display: none; } #tbBtn:not(.on) .off-only { display: inline; }
+  #tbBtn.on { background: var(--tint); border-color: var(--tint-border); color: var(--accent); }
+  body.vscode-dark #tbBtn.on, body.vscode-high-contrast #tbBtn.on { color: #b9a2ff; }
+  #tbMenu { display: none; position: absolute; right: 14px; top: 56px; width: min(290px, calc(100vw - 28px)); z-index: 4; padding: 12px;
+    background: var(--vscode-editorWidget-background, var(--vscode-sideBar-background)); border: 1px solid var(--vscode-editorWidget-border, var(--border));
+    border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.18); flex-direction: column; gap: 10px; }
+  #tbMenu.open { display: flex; }
+  #tbMenu label.chk { display: flex; gap: 8px; align-items: flex-start; line-height: 1.4; cursor: pointer; }
+  #tbMenu input[type=checkbox] { accent-color: var(--accent); margin-top: 2px; }
+  #tbMenu select { width: 100%; background: var(--vscode-dropdown-background, var(--field)); color: var(--vscode-dropdown-foreground, inherit);
+    border: 1px solid var(--vscode-dropdown-border, var(--border)); border-radius: 6px; padding: 6px 8px; font: inherit; }
+  .wv { display: inline-flex; gap: 2px; align-items: center; height: 11px; vertical-align: middle; }
+  .wv i { display: block; width: 3px; height: 10px; border-radius: 2px; background: var(--accent); animation: wv .9s ease-in-out infinite; }
+  .wv i:nth-child(2) { animation-delay: .15s; } .wv i:nth-child(3) { animation-delay: .3s; } .wv i:nth-child(4) { animation-delay: .45s; }
+  @keyframes wv { 0%, 100% { transform: scaleY(.35); } 50% { transform: scaleY(1); } }
+  .msg .wv { display: none; margin-left: 6px; } .msg.speaking .wv { display: inline-flex; }
+  .msg.speaking .bubble { box-shadow: 0 0 0 2px var(--accent); }
+  .replay { background: none; border: none; padding: 2px 0; margin-top: 2px; color: var(--muted); font-size: 11px; display: inline-flex; gap: 4px; align-items: center; }
+  .replay:hover { color: var(--vscode-foreground); }
+  .msg.speaking .replay { visibility: hidden; }
+  #speaking { display: none; align-items: center; gap: 8px; padding: 5px 6px 5px 10px; border-radius: 6px; background: var(--tint); border: 1px solid var(--tint-border); font-size: 12px; }
+  #speaking.on { display: flex; }
+  #tbNotice { display: none; font-size: 11.5px; padding: 6px 9px; border-radius: 6px; border: 1px solid var(--tint-border); }
+  @media (prefers-reduced-motion: reduce) { .wv i, #mic.rec { animation: none; } }
   .link { background: none; border: none; padding: 0; color: var(--muted); text-decoration: underline; font-size: 12px; }
   .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
   .card { text-align: left; padding: 8px 10px; border: 1px solid var(--border); background: transparent; color: inherit; }
@@ -62,7 +91,7 @@ export function panelHtml(): string {
   #interview.on { gap: 0; padding: 0; height: 100vh; }
   .head { padding: 12px 14px 10px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px; }
   .title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .clock { font-family: var(--vscode-editor-font-family); font-size: 16px; font-variant-numeric: tabular-nums; }
+  .clock { margin: 0 4px; font-family: var(--vscode-editor-font-family); font-size: 16px; font-variant-numeric: tabular-nums; }
   .clock.over { color: var(--vscode-errorForeground); }
   .iconbtn { width: 36px; height: 36px; display: flex; align-items: center; justify-content: center; background: transparent; border: 1px solid var(--border); color: inherit; }
   .stages { display: flex; gap: 4px; }
@@ -139,19 +168,32 @@ export function panelHtml(): string {
 
 <section id="interview" class="screen" aria-label="Interview">
   <div class="head">
-    <div class="row" style="flex-wrap:nowrap;gap:10px">
+    <div class="row" style="flex-wrap:nowrap;gap:6px">
       <div style="flex:1;min-width:0"><div class="title" id="ivTitle"></div><div class="sub" id="total"></div></div>
       <div class="clock" id="clock"></div>
+      <button class="iconbtn" id="tbBtn" aria-label="Interviewer voice" aria-haspopup="dialog" aria-expanded="false" title="Interviewer voice"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path class="on-only" d="M15.5 8.5a5 5 0 0 1 0 7"/><path class="on-only" d="M18.5 5.5a9 9 0 0 1 0 13"/><path class="off-only" d="m22 9-6 6"/><path class="off-only" d="m16 9 6 6"/></svg></button>
       <button class="iconbtn" id="pauseBtn" aria-label="Pause interview" title="Pause (Ctrl+Alt+P)">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg></button>
     </div>
     <div class="stages" id="stages"></div>
     <div class="goal"><b>Goal now: </b><span id="goal"></span></div>
+    <div id="tbMenu" role="dialog" aria-label="Interviewer voice">
+      <div style="font-weight:600">Interviewer voice</div>
+      <label class="chk"><input type="checkbox" id="tbOn"><span>Read the interviewer's replies aloud</span></label>
+      <div><div class="sub" style="margin:0 0 4px">Speed</div><div class="seg" id="tbRates"></div></div>
+      <div><label class="sub" for="tbVoice" style="display:block;margin:0 0 4px">Voice</label><select id="tbVoice"></select></div>
+      <label class="chk"><input type="checkbox" id="tbHands"><span>Hands-free: start listening when it finishes talking<br><span class="sub">Like a real call. Click the mic to send what you said.</span></span></label>
+      <div class="sub" id="tbNote"></div>
+      <div class="row"><button class="ghost" id="tbTest">Test voice</button><span class="spacer"></span><button class="primary" id="tbDone" style="min-height:32px">Done</button></div>
+    </div>
   </div>
   <div id="log" aria-live="polite"></div>
   <div id="offer"><div id="offerText"></div>
     <div class="row" style="margin-top:6px"><button class="primary" id="offerYes">Give me a hint</button><button class="ghost" id="offerNo">More time</button></div></div>
   <div class="foot">
+    <div id="speaking" role="status"><span class="wv" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+      <span style="flex:1">Interviewer is speaking. Click the mic to cut in.</span><button class="ghost" id="stopSpeak" style="min-height:28px">Stop</button></div>
+    <div id="tbNotice" role="status"></div>
     <div class="row"><button class="mode sel" data-mode="say">Talk to interviewer</button><button class="mode" data-mode="think">Think aloud (notes)</button></div>
     <div class="row" style="flex-wrap:nowrap"><label for="composer" style="position:absolute;left:-9999px">Message</label>
       <input type="text" id="composer" placeholder="Ask or answer the interviewer...">
@@ -273,11 +315,17 @@ export function panelHtml(): string {
   $('start').onclick = () => { $('start').disabled = true; send('startInterview', { id: preview.id, style: setup.style, preview }); };
 
   // ---- interview ----
-  function add(cls, who, text) {
+  const REPLAY_SVG = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>';
+  // Interviewer messages and hints can be read aloud again with their "Play again" button.
+  function add(cls, who, text, speakableMsg = false) {
     const d = document.createElement('div');
     d.className = 'msg ' + cls;
-    d.innerHTML = (who ? '<div class="who">' + esc(who) + '</div>' : '') + '<div class="bubble">' + esc(text) + '</div>';
+    d.innerHTML = (who ? '<div class="who">' + esc(who) + '<span class="wv" aria-hidden="true"><i></i><i></i><i></i><i></i></span></div>' : '') +
+      '<div class="bubble">' + esc(text) + '</div>' +
+      (speakableMsg ? '<button class="replay" type="button" aria-label="Read this aloud again">' + REPLAY_SVG + 'Play again</button>' : '');
+    if (speakableMsg) d.querySelector('.replay').onclick = () => talk.replay(text, d);
     $('log').appendChild(d); $('log').scrollTop = 1e9;
+    return d;
   }
   for (const b of document.querySelectorAll('.mode')) b.onclick = () => {
     mode = b.dataset.mode;
@@ -296,9 +344,156 @@ export function panelHtml(): string {
   let listening = false;
   const tip = (t) => { $('voiceTip').textContent = t || ''; $('voiceTip').style.display = t ? 'block' : 'none'; };
   $('mic').onclick = () => {
+    // Clicking the mic while the interviewer talks cuts it off, like interrupting on a call.
+    if (talk.speaking()) { talk.stop(); if (!listening) send('voiceStart', { mode }); return; }
     if (listening) send('voiceStop');
     else send('voiceStart', { mode });
   };
+
+  // ---- talk-back: the interviewer reads its replies aloud ----
+  ${speakable.toString()}
+  const talk = (() => {
+    const synth = window.speechSynthesis;
+    let tb = { enabled: false, handsFree: false, rate: 1, voice: '', engine: 'auto' };
+    let sys = { available: false, voices: [], hint: '' };
+    let panelVoices = [], panelBroken = false, queue = [], cur = null, seq = 0;
+    const RATES = [[0.85, 'Slower'], [1, 'Normal'], [1.25, 'Faster']];
+    function loadVoices() {
+      try { panelVoices = synth ? synth.getVoices() : []; } catch { panelVoices = []; }
+      send('ttsCaps', { panelVoices: panelVoices.map(v => v.name) });
+      renderMenu();
+    }
+    if (synth) { loadVoices(); synth.addEventListener('voiceschanged', loadVoices); }
+    // Which voice speaks: the panel's own (browser) voices when it has working ones, else the system's speech tool.
+    function engine() {
+      const panelOk = !!synth && panelVoices.length > 0 && !panelBroken;
+      if (tb.engine === 'panel') return panelOk ? 'panel' : null;
+      if (tb.engine === 'system') return sys.available ? 'system' : null;
+      return panelOk ? 'panel' : sys.available ? 'system' : null;
+    }
+    function voiceNames() { return engine() === 'system' ? sys.voices : panelVoices.map(v => v.name); }
+    function mark(el) {
+      for (const m of document.querySelectorAll('.msg.speaking')) m.classList.remove('speaking');
+      if (el) el.classList.add('speaking');
+      $('speaking').classList.toggle('on', !!cur);
+    }
+    function speaking() { return !!cur; }
+    // Long text goes as sentence-sized pieces: some browser voices stop by themselves after about 15 seconds.
+    function chunks(t) {
+      const out = []; let buf = '';
+      for (const sentence of t.split(/(?<=[.!?])\s+/)) {
+        if (buf && (buf + ' ' + sentence).length > 220) { out.push(buf); buf = sentence; } else buf = buf ? buf + ' ' + sentence : sentence;
+      }
+      if (buf) out.push(buf);
+      return out;
+    }
+    function enqueue(raw, el) {
+      if (!tb.enabled || paused) return;
+      const text = speakable(raw); if (!text) return;
+      queue.push({ text, el });
+      if (!cur) next();
+    }
+    function replay(raw, el) {
+      const text = speakable(raw); if (!text) return;
+      stop(); queue = [{ text, el, replay: true }]; next();
+    }
+    function next() {
+      cur = queue.shift() || null;
+      mark(cur && cur.el);
+      if (!cur) return;
+      const id = ++seq, item = cur, eng = engine();
+      if (!eng) { cur = null; queue = []; mark(null); notice(noVoiceText()); return; }
+      if (eng === 'system') { send('ttsSpeak', { id, text: item.text }); return; }
+      const parts = chunks(item.text); let started = false;
+      parts.forEach((part, i) => {
+        const u = new SpeechSynthesisUtterance(part);
+        u.rate = tb.rate;
+        const v = panelVoices.find(v => v.name === tb.voice); if (v) { u.voice = v; u.lang = v.lang; }
+        u.onstart = () => { started = true; };
+        if (i === parts.length - 1) u.onend = () => { if (id === seq) done(id, true); };
+        u.onerror = (e) => {
+          if (id !== seq || e.error === 'interrupted' || e.error === 'canceled') return;
+          panelFailed(item);
+        };
+        synth.speak(u);
+      });
+      // A voice that never starts (seen on some Linux setups) counts as broken: use the system's speech tool instead.
+      setTimeout(() => { if (id === seq && !started && !synth.speaking) panelFailed(item); }, 4000);
+    }
+    function panelFailed(item) {
+      panelBroken = true; try { synth.cancel(); } catch {}
+      send('ttsCaps', { panelVoices: panelVoices.map(v => v.name), broken: true });
+      renderMenu();
+      queue.unshift(item); cur = null; next();
+    }
+    function done(id, ok, error) {
+      if (id !== seq || !cur) return;
+      const wasReplay = cur.replay;
+      cur = null; mark(null);
+      if (!ok && error) notice(error);
+      if (queue.length) return next();
+      // Hands-free: when it finishes talking, start listening for the answer (Talk mode).
+      if (ok && tb.enabled && tb.handsFree && !wasReplay && !paused && !listening && $('interview').classList.contains('on')) {
+        if (mode !== 'say') document.querySelector('.mode[data-mode="say"]').click();
+        send('voiceStart', { mode: 'say' });
+      }
+    }
+    function stop() {
+      seq++; queue = [];
+      if (cur) { try { synth && synth.cancel(); } catch {} send('ttsStop'); }
+      cur = null; mark(null);
+    }
+    function noVoiceText() {
+      if (tb.engine === 'panel') return "The panel has no voices here. Set Mock Interviewer > Talk Back: Engine to auto or system.";
+      return sys.hint || "No voice is available on this computer.";
+    }
+    let noticeTimer;
+    function notice(t) {
+      $('tbNotice').textContent = t || ''; $('tbNotice').style.display = t ? 'block' : 'none';
+      clearTimeout(noticeTimer); if (t) noticeTimer = setTimeout(() => notice(''), 20000);
+    }
+    function set(key, value) { tb[key] = value; send('talkBackSet', { key, value }); renderMenu(); }
+    function renderMenu() {
+      $('tbBtn').classList.toggle('on', tb.enabled);
+      $('tbBtn').title = tb.enabled ? 'Interviewer voice: on' : 'Interviewer voice: off';
+      $('tbOn').checked = tb.enabled; $('tbHands').checked = tb.handsFree;
+      $('tbRates').innerHTML = '';
+      for (const [r, label] of RATES) {
+        const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
+        const sel = Math.abs(tb.rate - r) < 0.01; b.className = 'chip' + (sel ? ' sel' : ''); b.setAttribute('aria-pressed', sel ? 'true' : 'false');
+        b.onclick = () => set('rate', r); $('tbRates').appendChild(b);
+      }
+      const names = voiceNames();
+      $('tbVoice').innerHTML = '<option value="">System default</option>' + names.map(n => '<option' + (n === tb.voice ? ' selected' : '') + '>' + esc(n) + '</option>').join('');
+      if (tb.voice && !names.includes(tb.voice)) $('tbVoice').value = '';
+      $('tbVoice').disabled = !names.length;
+      const eng = engine();
+      $('tbNote').textContent = eng === 'panel' ? 'Uses the voices on your computer. Nothing is sent anywhere.'
+        : eng === 'system' ? "Uses your computer's own speech tool. Nothing is sent anywhere."
+        : noVoiceText();
+    }
+    $('tbBtn').onclick = () => {
+      const open = !$('tbMenu').classList.contains('open');
+      $('tbMenu').classList.toggle('open', open); $('tbBtn').setAttribute('aria-expanded', String(open));
+      if (open) { renderMenu(); notice(''); $('tbOn').focus(); }
+    };
+    $('tbDone').onclick = () => { $('tbMenu').classList.remove('open'); $('tbBtn').setAttribute('aria-expanded', 'false'); $('tbBtn').focus(); };
+    $('tbMenu').addEventListener('keydown', e => { if (e.key === 'Escape') $('tbDone').onclick(); });
+    $('tbOn').onchange = () => { set('enabled', $('tbOn').checked); if (!tb.enabled) stop(); notice(''); };
+    $('tbHands').onchange = () => set('handsFree', $('tbHands').checked);
+    $('tbVoice').onchange = () => set('voice', $('tbVoice').value);
+    $('tbTest').onclick = () => replay("Hi, I'm your interviewer. This is how I sound.", null);
+    $('stopSpeak').onclick = () => stop();
+    return {
+      speaking, enqueue, replay, stop, notice, done,
+      settings(ev) {
+        tb = Object.assign(tb, ev.settings || {}); sys = ev.system || sys;
+        if (!tb.enabled) stop();
+        renderMenu();
+        if (ev.justEnabled) notice('The interviewer will now read its replies aloud. Turn it off or change the voice with the speaker button at the top.');
+      },
+    };
+  })();
   $('send').onclick = submit;
   $('tests').onclick = () => send('runTests');
   $('hint').onclick = () => send('acceptHint');
@@ -339,6 +534,7 @@ export function panelHtml(): string {
   }
   setInterval(render, 1000);
   function setPaused(p) {
+    if (p && !paused) talk.stop();
     paused = p;
     $('pause').style.display = p ? 'flex' : 'none';
     if (p) $('resume').focus();
@@ -378,13 +574,22 @@ export function panelHtml(): string {
         $('start').disabled = false;
         show('preview'); break;
       case 'reset':
-        $('log').innerHTML = ''; notes = ''; state = null; testsTotal = null; $('testsBadge').textContent = '-'; $('testsBadge').className = 'badge';
+        talk.stop(); talk.notice(''); $('log').innerHTML = ''; notes = ''; state = null; testsTotal = null; $('testsBadge').textContent = '-'; $('testsBadge').className = 'badge';
         $('ivTitle').textContent = ev.title || (preview && preview.title) || ''; setPaused(false); show('interview'); break;
-      case 'state': state = ev.state; receivedAt = Date.now(); setPaused(!!state.paused);
+      case 'state': {
+        const before = state && state.current_stage;
+        state = ev.state; receivedAt = Date.now(); setPaused(!!state.paused);
+        if (before && before !== state.current_stage && !state.paused) {
+          const cur = state.stages.find(s => s.id === state.current_stage);
+          if (cur) talk.enqueue('Next stage: ' + cur.name + '. ' + (cur.goal || ''), null);
+        }
         if (!document.getElementById('interview').classList.contains('on') && !document.getElementById('score').classList.contains('on')) show('interview');
         render(); break;
-      case 'message': add('', 'Interviewer', ev.text); break;
-      case 'hint': add('hint', 'Hint · ' + ev.level, ev.text); break;
+      }
+      case 'message': talk.enqueue(ev.text, add('', 'Interviewer', ev.text, true)); break;
+      case 'hint': talk.enqueue(ev.text, add('hint', 'Hint · ' + ev.level, ev.text, true)); break;
+      case 'talkBack': talk.settings(ev); break;
+      case 'ttsDone': talk.done(ev.id, ev.ok, ev.error); break;
       case 'tests': add('sys', 'Tests' + (ev.by === 'interviewer' ? ' (run by interviewer)' : ''), ev.summary);
         if (typeof ev.passed === 'number') { const tot = ev.passed + (ev.failed || 0);
           $('testsBadge').textContent = tot ? ev.passed + '/' + tot : (ev.ok ? '✓' : '✗'); $('testsBadge').className = 'badge' + (ev.ok ? ' green' : ''); }
@@ -413,9 +618,9 @@ export function panelHtml(): string {
       case 'saved': renderSaved(ev.summary); break;
       case 'history':
         for (const c of ev.chat || []) {
-          if (c.who === 'interviewer') add('', 'Interviewer', c.text);
+          if (c.who === 'interviewer') add('', 'Interviewer', c.text, true);
           else if (c.who === 'candidate') add('me', 'You', c.text);
-          else if (c.who === 'hint') add('hint', 'Hint · ' + c.level, c.text);
+          else if (c.who === 'hint') add('hint', 'Hint · ' + c.level, c.text, true);
         }
         break;
     }

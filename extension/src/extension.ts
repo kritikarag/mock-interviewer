@@ -8,6 +8,8 @@ import { complete, pickModel } from './models';
 import { panelHtml } from './panel';
 import { explainMissingPython, findPython } from './python';
 import { PythonCore } from './rpc';
+import { SystemVoice } from './systemvoice';
+import { enableOnFirstMic, readSettings, writeSetting } from './talkback';
 import { Voice } from './voice';
 
 let core: PythonCore | undefined;
@@ -22,6 +24,20 @@ export function activate(ctx: vscode.ExtensionContext) {
   const post = (msg: object) => view?.webview.postMessage(msg);
   const voice = new Voice(vscode.Uri.joinPath(ctx.globalStorageUri, 'voice'), post);
   ctx.subscriptions.push(voice);
+  const systemVoice = new SystemVoice();
+  ctx.subscriptions.push(systemVoice);
+  let panelCaps: { panelVoices: string[]; broken?: boolean } = { panelVoices: [] };
+  let systemVoices: string[] | undefined;
+  // Sends the talk-back settings, and what this computer's speech tool offers, to the panel.
+  const postTalkBack = async (justEnabled = false) => {
+    const available = await systemVoice.available();
+    if (available && systemVoices === undefined) systemVoices = await systemVoice.voices();
+    post({ type: 'talkBack', settings: readSettings(), justEnabled,
+      system: { available, voices: systemVoices ?? [], hint: available ? '' : SystemVoice.installHint() } });
+  };
+  ctx.subscriptions.push(vscode.workspace.onDidChangeConfiguration((e) => {
+    if (e.affectsConfiguration('mockInterviewer.talkBack')) void postTalkBack();
+  }));
 
   // Starts the Python core on first use. Throws (after telling the user) if no usable Python exists.
   const ensureCore = async (): Promise<PythonCore> => {
@@ -55,7 +71,7 @@ export function activate(ctx: vscode.ExtensionContext) {
     if (!!state.paused !== paused) {
       paused = !!state.paused;
       setContext(true, paused);
-      if (paused) void voice.stop('keep');  // a pause also stops listening; what you said is kept, not sent
+      if (paused) { void voice.stop('keep'); systemVoice.stop(); }  // a pause also stops listening and talking; what you said is kept, not sent
       paused ? hideChallengeFiles() : showChallengeFiles();
     }
   };
@@ -142,6 +158,7 @@ export function activate(ctx: vscode.ExtensionContext) {
         v.webview.onDidReceiveMessage(async (m) => {
           switch (m.type) {
             case 'ready': {
+              void postTalkBack();
               const list = await call('languages.list');
               if (list) post({ type: 'languages', list });
               post({ type: 'saved', summary: await call('saved.get') });
@@ -156,7 +173,21 @@ export function activate(ctx: vscode.ExtensionContext) {
             case 'end': return vscode.commands.executeCommand('mockInterviewer.end');
             case 'pause': return call('session.pause');
             case 'resume': return call('session.resume');
-            case 'voiceStart': return voice.start(m.mode === 'think' ? 'think' : 'say');
+            case 'voiceStart':
+              // The first time someone uses the mic, the interviewer starts answering out loud too.
+              if (await enableOnFirstMic(ctx.globalState)) await postTalkBack(true);
+              return voice.start(m.mode === 'think' ? 'think' : 'say');
+            case 'ttsCaps': panelCaps = { panelVoices: m.panelVoices ?? [], broken: !!m.broken }; return;
+            case 'ttsSpeak': {
+              const s = readSettings();
+              const r = await systemVoice.speak(String(m.text ?? ''), s.rate, s.voice);
+              post({ type: 'ttsDone', id: m.id, ...r });
+              return;
+            }
+            case 'ttsStop': systemVoice.stop(); return;
+            case 'talkBackSet':
+              if (['enabled', 'handsFree', 'rate', 'voice'].includes(m.key)) await writeSetting(m.key, m.value);
+              return;
             case 'voiceStop': return voice.stop(true);
             case 'message': return call('session.message', { text: m.text });
             case 'notes': return call('session.notes', { text: m.text });
@@ -170,6 +201,11 @@ export function activate(ctx: vscode.ExtensionContext) {
     }, { webviewOptions: { retainContextWhenHidden: true } }),
 
     vscode.commands.registerCommand('mockInterviewer.pickModel', () => pickModel(ctx)),
+
+    // Hidden, for tests: what voices the panel and the system speech tool have here.
+    vscode.commands.registerCommand('mockInterviewer._talkBackInfo', async () => ({
+      ...panelCaps, systemAvailable: await systemVoice.available(), systemVoices: await systemVoice.voices(), settings: readSettings(),
+    })),
 
     vscode.commands.registerCommand('mockInterviewer.start', async () => {
       await vscode.commands.executeCommand('mockInterviewer.panel.focus');

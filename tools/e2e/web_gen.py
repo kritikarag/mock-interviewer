@@ -38,10 +38,14 @@ async def run(url: str, code: str, out: Path, specs: list[str]) -> int:
                         print(f"  [{language}] step {e['step']} {e['status']} {e.get('detail', '')[:100]}", flush=True)
                 elif msg.get("id") == n:
                     reply = msg
-            ok = "result" in reply
+            # The page must never show retry or pass/fail counts: only "active"/"done", and no detail on the test checks.
+            leaks = [e for e in events if e.get("type") == "gen"
+                     and (e["status"] not in ("active", "done") or (e["step"] in (1, 2) and e.get("detail")))]
+            ok = "result" in reply and not leaks
             res = {"language": language, "kind": kind, "topic": topic, "ok": ok, "seconds": round(time.time() - t0),
-                   "attempts": reply["result"].get("attempts") if ok else None,
-                   "title": reply["result"]["title"] if ok else None, "error": reply.get("error")}
+                   "drafts": sum(1 for e in events if e.get("type") == "gen" and e["step"] == 0 and e["status"] == "active"),
+                   "leaks": leaks,
+                   "title": reply.get("result", {}).get("title"), "error": reply.get("error")}
             (out / f"{n}-{language}.json").write_text(json.dumps({**res, "reply": reply, "events": events}, indent=1))
             print(("PASS " if ok else "FAIL ") + json.dumps(res), flush=True)
             results.append(res)

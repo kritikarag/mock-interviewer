@@ -249,6 +249,8 @@ class Session:
     # ---- internals ----------------------------------------------------------
     def _agent_turn(self, trigger: str) -> None:
         with self._turn_lock:
+            if self.ended:
+                return  # a turn queued behind the last one, after the candidate finished: don't call the model
             try:
                 result = self.interviewer.turn(f"{trigger}\n\n(Session clock: {self._stamp()})")
             except Exception as e:

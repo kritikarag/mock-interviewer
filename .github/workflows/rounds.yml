@@ -7,8 +7,15 @@ on:
   pull_request:
     paths: ["core/**", "extension/**", "tools/e2e/**", ".github/workflows/rounds.yml"]
   push:
-    branches: ["claude/**"]
+    branches: [main]
     paths: ["core/**", "extension/**", "tools/e2e/**", ".github/workflows/rounds.yml"]
+  workflow_dispatch:
+
+# Run once per pull request (not again for the push), and drop a run that a newer push replaces: duplicate runs
+# overloaded the free macOS runners, which then cancelled jobs unstarted and sent failure emails.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   rounds:

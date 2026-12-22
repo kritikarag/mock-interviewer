@@ -181,7 +181,7 @@ function renderSteps(st) {
   stepState = st;
   $('steps').innerHTML = STEP_NAMES.map((name, i) => {
     const s = st[i] || {};
-    const mark = s.status === 'done' ? '✓' : s.status === 'active' ? '•' : s.status === 'retry' ? '↻' : s.status === 'failed' ? '!' : '';
+    const mark = s.status === 'done' ? '✓' : s.status === 'active' ? '•' : s.status === 'failed' ? '!' : '';
     return '<div class="step"><span class="dot ' + esc(s.status || '') + '">' + mark + '</span><div><div class="strong">' + esc(name) +
       '</div><div class="sub">' + esc(s.detail || '') + '</div></div></div>';
   }).join('');
@@ -422,7 +422,7 @@ $('download').onclick = async () => {
 // ---- events from the server -----------------------------------------------------------
 function onEvent(ev) {
   switch (ev.type) {
-    case 'gen': { const st = { ...stepState }; if (ev.status === 'retry') { for (let k = 1; k < 4; k++) delete st[k]; }
+    case 'gen': { const st = { ...stepState }; if (ev.step === 0 && ev.status === 'active') { for (let k = 1; k < 4; k++) delete st[k]; }
       st[ev.step] = { status: ev.status, detail: ev.detail }; renderSteps(st); break; }
     case 'preview': if (currentScreen === 'generating') showPreview(ev.preview); break;
     case 'usage': renderUsage(ev.usage); break;

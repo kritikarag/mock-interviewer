@@ -84,7 +84,6 @@ export function panelHtml(): string {
   .dot { width: 20px; height: 20px; flex: none; border-radius: 50%; border: 2px solid var(--border); display: flex; align-items: center; justify-content: center; font-size: 11px; }
   .dot.active { border-color: var(--accent); color: var(--accent); }
   .dot.done { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-  .dot.retry { border-color: var(--warn); color: var(--warn); }
   .tags { display: flex; flex-wrap: wrap; gap: 5px; }
   .tag { font-size: 11px; padding: 2px 8px; border-radius: 10px; background: var(--tint); }
   .box { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; line-height: 1.55; }
@@ -348,7 +347,7 @@ export function panelHtml(): string {
     $('steps').innerHTML = STEP_NAMES.map((name, i) => {
       const s = st[i] || {};
       const cls = s.status || '';
-      const mark = s.status === 'done' ? '✓' : s.status === 'active' ? '•' : s.status === 'retry' ? '↻' : '';
+      const mark = s.status === 'done' ? '✓' : s.status === 'active' ? '•' : '';
       return '<div class="step"><span class="dot ' + cls + '">' + mark + '</span><div><div style="font-weight:600">' + esc(name) +
              '</div><div class="sub">' + esc(s.detail || '') + '</div></div></div>';
     }).join('');
@@ -607,7 +606,7 @@ export function panelHtml(): string {
     switch (ev.type) {
       case 'languages': langs = ev.list; renderSetup(); break;
       case 'catalog': CAT = ev.catalog; renderSetup(); break;
-      case 'gen': { const st = { ...stepState }; if (ev.status === 'retry') { for (let k = 1; k < 4; k++) delete st[k]; }
+      case 'gen': { const st = { ...stepState }; if (ev.step === 0 && ev.status === 'active') { for (let k = 1; k < 4; k++) delete st[k]; }
         st[ev.step] = { status: ev.status, detail: ev.detail }; renderSteps(st); break; }
       case 'genError': show('setup'); $('summary').textContent = "Couldn't build a question: " + ev.text; break;
       case 'preview':

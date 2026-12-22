@@ -144,6 +144,22 @@ main { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 .tip { font-size: 13px; color: var(--accent-strong); }
 .badge { font-size: 12px; padding: 1px 7px; border-radius: 8px; background: var(--tint); color: #4320b8; }
 .badge.green { background: var(--accent); color: #fff; }
+/* hidden tests */
+.lock { width: 17px; height: 17px; flex: none; color: var(--accent); }
+.hiddenbox { display: flex; gap: 10px; align-items: flex-start; border: 2px solid var(--accent); background: var(--tint); border-radius: 12px; padding: 12px 14px; }
+.hiddennote { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.hiddennote[hidden], .hiddenbox[hidden], .schidden[hidden] { display: none; }
+.schidden { border: 2px solid var(--accent); padding: 16px 20px 8px; }
+.schidden .segs { display: flex; gap: 4px; margin: 10px 0 8px; }
+.schidden .seg1 { flex: 1; height: 7px; border-radius: 4px; background: var(--accent); }
+.schidden .seg1.bad { background: var(--warn); }
+.schidden details { border-top: 1px solid var(--line); }
+.schidden summary { display: flex; gap: 10px; align-items: flex-start; padding: 10px 2px; cursor: pointer; list-style: none; font-size: 14.5px; }
+.schidden summary::-webkit-details-marker { display: none; }
+.schidden .res { width: 20px; height: 20px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 12px; }
+.schidden .res.ok { background: var(--accent); color: #fff; }
+.schidden .res.bad { border: 2px solid var(--warn); color: #8a5f00; font-weight: 700; }
+.schidden pre { margin: 0 2px 12px 32px; padding: 10px 12px; border-radius: 8px; background: var(--bg); font: 13px/1.5 var(--mono); white-space: pre-wrap; word-break: break-word; }
 .pause { position: absolute; inset: 0; background: var(--bg); display: flex; align-items: center; justify-content: center; padding: 24px; z-index: 5; }
 .pause[hidden] { display: none; }
 .pausecard { max-width: 390px; text-align: center; display: flex; flex-direction: column; gap: 12px; background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 30px; box-shadow: 0 20px 50px rgba(60, 30, 140, .12); align-items: stretch; }

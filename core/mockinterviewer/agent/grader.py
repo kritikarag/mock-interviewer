@@ -88,6 +88,15 @@ def to_markdown(card: dict, meta: dict) -> str:
     ]
     for dim, s in card["scores"].items():
         lines.append(f"| {dim} | {s['score']} | {str(s['evidence']).replace('|', '/')} |")
+    hidden = card.get("hidden_tests")
+    if hidden and hidden.get("total"):
+        lines += ["", f"## Hidden tests: {hidden['passed']} of {hidden['total']} passed", ""]
+        if hidden.get("note"):
+            lines += [hidden["note"], ""]
+        for r in hidden["results"]:
+            lines.append(f"- {'✓' if r['ok'] else '✗'} {r['what']}")
+            if r.get("detail"):
+                lines += ["", "  ```", *[f"  {ln}" for ln in r["detail"].splitlines()], "  ```"]
     if card.get("strengths"):
         lines += ["", "## Strengths", *[f"- {x}" for x in card["strengths"]]]
     if card.get("gaps"):

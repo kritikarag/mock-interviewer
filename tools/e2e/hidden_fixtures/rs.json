@@ -1,0 +1,59 @@
+{
+ "language": "Rust",
+ "spec": {
+  "kind": "coding",
+  "language": "Rust",
+  "topics": [
+   "Hash-maps"
+  ],
+  "custom_topic": "",
+  "difficulty": "easy",
+  "minutes": 30,
+  "focus": "",
+  "gaps": [],
+  "avoid_titles": []
+ },
+ "draft": {
+  "title": "Trending Tags",
+  "summary": "Count tag uses case-insensitively and return the n most used, ties in alphabetical order. Tests cover case folding, ties, empty input, n larger than the number of tags and n = 0.",
+  "statement": "# Trending Tags\n\nA community forum wants a \"Trending\" box in its sidebar. Every time someone tags a post, the tag is logged. The box shows the most used tags, so moderators can see what people are talking about today.\n\n## Task\n\n- Implement `top_tags(tags, n)`, which counts how often each tag appears and returns the `n` most used tags with their counts.\n- Tags are case-insensitive: `Rust` and `rust` are the same tag. Return tags in lowercase.\n- Order by count, highest first. When two tags have the same count, order them alphabetically.\n- If there are fewer than `n` distinct tags, return all of them. `n = 0` returns an empty list.\n\n## Interface\n\n```rust\npub fn top_tags(tags: &[&str], n: usize) -> Vec<(String, usize)>\n```\n\n- `tags`: every tag use, in the order they were logged.\n- `n`: how many tags to return at most.\n- Returns `(tag, count)` pairs, most used first.\n\n## Examples\n\n### Example 1\n\n**Input:** `top_tags(&[\"rust\", \"go\", \"Rust\", \"python\", \"go\", \"rust\"], 2)`\n\n**Output:** `[(\"rust\", 3), (\"go\", 2)]`\n\n**Explanation:** Lowercasing gives rust \u00d73, go \u00d72, python \u00d71. The two most used are rust then go.\n\n### Example 2\n\n**Input:** `top_tags(&[\"b\", \"a\", \"c\", \"a\", \"b\"], 3)`\n\n**Output:** `[(\"a\", 2), (\"b\", 2), (\"c\", 1)]`\n\n**Explanation:** a and b are tied on 2, so they're ordered alphabetically, a first. c follows with 1.\n\n### Example 3\n\n**Input:** `top_tags(&[], 5)`\n\n**Output:** `[]`\n\n**Explanation:** No tags were logged, so there's nothing to show.\n\n## Constraints\n\n- 0 <= tags.len() <= 10^5\n- Each tag is 1 to 30 ASCII characters.\n- 0 <= n <= 10^5\n\n## Notes\n\n- Tags are compared after lowercasing only; no trimming or other normalisation.\n- Time windows and persistence are out of scope.\n",
+  "starter_files": {
+   "src/lib.rs": "/// The `n` most used tags (lowercased) with their counts, most used first, ties alphabetical.\npub fn top_tags(_tags: &[&str], _n: usize) -> Vec<(String, usize)> {\n    Vec::new()\n}\n",
+   "tests/top_tags.rs": "use challenge::top_tags;\n\nfn pairs(v: &[(&str, usize)]) -> Vec<(String, usize)> {\n    v.iter().map(|(t, c)| (t.to_string(), *c)).collect()\n}\n\n#[test]\nfn example_1_counts_case_insensitively() {\n    assert_eq!(top_tags(&[\"rust\", \"go\", \"Rust\", \"python\", \"go\", \"rust\"], 2), pairs(&[(\"rust\", 3), (\"go\", 2)]));\n}\n\n#[test]\nfn example_2_ties_are_alphabetical() {\n    assert_eq!(top_tags(&[\"b\", \"a\", \"c\", \"a\", \"b\"], 3), pairs(&[(\"a\", 2), (\"b\", 2), (\"c\", 1)]));\n}\n\n#[test]\nfn example_3_no_tags() {\n    assert_eq!(top_tags(&[], 5), pairs(&[]));\n}\n\n#[test]\nfn fewer_distinct_tags_than_n() {\n    assert_eq!(top_tags(&[\"x\", \"y\", \"x\"], 10), pairs(&[(\"x\", 2), (\"y\", 1)]));\n}\n\n#[test]\nfn n_zero_returns_nothing() {\n    assert_eq!(top_tags(&[\"x\", \"y\"], 0), pairs(&[]));\n}\n\n#[test]\nfn single_tag_many_times() {\n    assert_eq!(top_tags(&[\"news\"; 7], 1), pairs(&[(\"news\", 7)]));\n}\n",
+   "Cargo.toml": "[package]\nname = \"challenge\"\nversion = \"0.1.0\"\nedition = \"2021\"\n\n[lib]\npath = \"src/lib.rs\"\n\n[dependencies]\n"
+  },
+  "solution_files": {
+   "src/lib.rs": "use std::collections::HashMap;\n\n/// The `n` most used tags (lowercased) with their counts, most used first, ties alphabetical.\npub fn top_tags(tags: &[&str], n: usize) -> Vec<(String, usize)> {\n    let mut counts: HashMap<String, usize> = HashMap::new();\n    for tag in tags {\n        *counts.entry(tag.to_lowercase()).or_insert(0) += 1;\n    }\n    let mut ranked: Vec<(String, usize)> = counts.into_iter().collect();\n    ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));\n    ranked.truncate(n);\n    ranked\n}\n"
+  },
+  "hidden_tests": [
+   {
+    "what": "A tie for the last place is decided alphabetically",
+    "code": "use challenge::top_tags;\n\n#[test]\nfn tie_at_the_cut() {\n    let got = top_tags(&[\"zed\", \"amy\", \"bob\", \"bob\"], 2);\n    assert_eq!(got, vec![(\"bob\".to_string(), 2), (\"amy\".to_string(), 1)]);\n}\n"
+   },
+   {
+    "what": "Mixed-case versions of a tag are merged and returned in lowercase",
+    "code": "use challenge::top_tags;\n\n#[test]\nfn all_case_variants() {\n    let got = top_tags(&[\"WebDev\", \"webdev\", \"WEBDEV\", \"css\"], 1);\n    assert_eq!(got, vec![(\"webdev\".to_string(), 3)]);\n}\n"
+   },
+   {
+    "what": "Tags with digits and dashes are counted as they are",
+    "code": "use challenge::top_tags;\n\n#[test]\nfn digits_and_dashes() {\n    let got = top_tags(&[\"c-sharp\", \"web3\", \"c-sharp\"], 5);\n    assert_eq!(got, vec![(\"c-sharp\".to_string(), 2), (\"web3\".to_string(), 1)]);\n}\n"
+   },
+   {
+    "what": "100,000 tag uses across 1,000 tags give the right top three",
+    "code": "use challenge::top_tags;\n\n#[test]\nfn large_input() {\n    let names: Vec<String> = (0..100_000u64).map(|i| format!(\"t{}\", (i * i) % 1000)).collect();\n    let refs: Vec<&str> = names.iter().map(|s| s.as_str()).collect();\n    let start = std::time::Instant::now();\n    let got = top_tags(&refs, 3);\n    assert!(start.elapsed().as_secs() < 2);\n    assert_eq!(got.len(), 3);\n    assert!(got[0].1 >= got[1].1 && got[1].1 >= got[2].1);\n    let total: usize = top_tags(&refs, 100_000).iter().map(|p| p.1).sum();\n    assert_eq!(total, 100_000);\n}\n"
+   }
+  ]
+ },
+ "flaw": {
+  "file": "src/lib.rs",
+  "replace": [
+   [
+    "tag.to_lowercase()",
+    "tag.to_string()"
+   ]
+  ],
+  "expect_failed": [
+   2
+  ]
+ }
+}

@@ -1,0 +1,61 @@
+{
+ "language": "TypeScript",
+ "spec": {
+  "kind": "debugging",
+  "language": "TypeScript",
+  "topics": [
+   "Hash-maps"
+  ],
+  "custom_topic": "",
+  "difficulty": "easy",
+  "minutes": 30,
+  "focus": "",
+  "gaps": [],
+  "avoid_titles": []
+ },
+ "draft": {
+  "title": "Restock Report Misses Items",
+  "summary": "A restock report skips items whose stock is exactly at the minimum. Find the one-character bug and fix it. Tests cover the boundary, empty stock, sorting and the formatted report.",
+  "statement": "# Restock Report Misses Items\n\n## Background\n\nA small coffee roaster tracks warehouse stock as a map from SKU to quantity. Every morning a script prints a restock report: every SKU whose quantity has fallen to the minimum level or below must be reordered. The report is built by `restockList` in `src/restock.ts` and formatted by `formatReport` in `src/report.ts`.\n\n## Bug report\n\n**Steps to reproduce:** call `restockList({ \"beans-dark\": 5, \"beans-light\": 12, \"filters\": 3 }, 5)`.\n\n**Expected:** `[\"beans-dark\", \"filters\"]`, because beans-dark is exactly at the minimum of 5.\n\n**Actual:** `[\"filters\"]`. Items sitting exactly at the minimum never show up, so the roaster ran out of dark beans last week.\n\n## Your task\n\nFind the root cause, fix it with the smallest change you can, and explain why it happened.\n\n## Examples\n\n### Example 1\n\n**Input:** `restockList({ \"beans-dark\": 5, \"beans-light\": 12, \"filters\": 3 }, 5)`\n\n**Output:** `[\"beans-dark\", \"filters\"]`\n\n**Explanation:** beans-dark has 5, which is at the minimum, so it's included. beans-light has 12, above 5, so it isn't. filters has 3, below 5. The result is sorted alphabetically.\n\n### Example 2\n\n**Input:** `restockList({}, 10)`\n\n**Output:** `[]`\n\n**Explanation:** There's no stock at all, so there's nothing to list.\n\n### Example 3\n\n**Input:** `formatReport({ \"mugs\": 2, \"lids\": 40 }, 2)`\n\n**Output:** `\"Restock: mugs (2)\"`\n\n**Explanation:** Only mugs is at or below 2. The report starts with \"Restock: \" and lists each SKU with its quantity in brackets, separated by \", \".\n\n## Where to look\n\n`src/restock.ts` builds the list and `src/report.ts` formats it. The tests are in `test/restock.test.ts`.\n",
+  "starter_files": {
+   "src/restock.ts": "export type Stock = Record<string, number>;\n\n/** SKUs whose quantity is at or below `minimum`, sorted alphabetically. */\nexport function restockList(stock: Stock, minimum: number): string[] {\n  const due: string[] = [];\n  for (const sku of Object.keys(stock)) {\n    if (stock[sku] < minimum) {\n      due.push(sku);\n    }\n  }\n  return due.sort();\n}\n",
+   "src/report.ts": "import type { Stock } from \"./restock.ts\";\nimport { restockList } from \"./restock.ts\";\n\n/** One line for the morning report, or \"Nothing to restock\" when the list is empty. */\nexport function formatReport(stock: Stock, minimum: number): string {\n  const due = restockList(stock, minimum);\n  if (due.length === 0) {\n    return \"Nothing to restock\";\n  }\n  return \"Restock: \" + due.map((sku) => `${sku} (${stock[sku]})`).join(\", \");\n}\n",
+   "test/restock.test.ts": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { restockList } from \"../src/restock.ts\";\nimport { formatReport } from \"../src/report.ts\";\n\ntest(\"example 1: item exactly at the minimum is included\", () => {\n  assert.deepEqual(restockList({ \"beans-dark\": 5, \"beans-light\": 12, \"filters\": 3 }, 5), [\"beans-dark\", \"filters\"]);\n});\n\ntest(\"example 2: empty stock gives an empty list\", () => {\n  assert.deepEqual(restockList({}, 10), []);\n});\n\ntest(\"example 3: report lists due items with quantities\", () => {\n  assert.equal(formatReport({ \"mugs\": 2, \"lids\": 40 }, 2), \"Restock: mugs (2)\");\n});\n\ntest(\"items above the minimum are left out\", () => {\n  assert.deepEqual(restockList({ \"a\": 9, \"b\": 10 }, 8), []);\n});\n\ntest(\"report says when nothing is due\", () => {\n  assert.equal(formatReport({ \"cups\": 50 }, 10), \"Nothing to restock\");\n});\n\ntest(\"result is sorted alphabetically\", () => {\n  assert.deepEqual(restockList({ \"zeta\": 0, \"alpha\": 1, \"mid\": 0 }, 3), [\"alpha\", \"mid\", \"zeta\"]);\n});\n",
+   "package.json": "{\n  \"name\": \"challenge\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"scripts\": { \"test\": \"node --test\" }\n}\n"
+  },
+  "solution_files": {
+   "src/restock.ts": "export type Stock = Record<string, number>;\n\n/** SKUs whose quantity is at or below `minimum`, sorted alphabetically. */\nexport function restockList(stock: Stock, minimum: number): string[] {\n  const due: string[] = [];\n  for (const sku of Object.keys(stock)) {\n    if (stock[sku] <= minimum) {\n      due.push(sku);\n    }\n  }\n  return due.sort();\n}\n"
+  },
+  "hidden_tests": [
+   {
+    "what": "A minimum of 0 still lists items that are completely out of stock",
+    "code": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { restockList } from \"../src/restock.ts\";\n\ntest(\"zero minimum\", () => {\n  assert.deepEqual(restockList({ \"tea\": 0, \"milk\": 1 }, 0), [\"tea\"]);\n});\n"
+   },
+   {
+    "what": "Oversold items with negative stock are listed",
+    "code": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { restockList } from \"../src/restock.ts\";\n\ntest(\"negative stock\", () => {\n  assert.deepEqual(restockList({ \"syrup\": -3, \"sugar\": 20 }, 2), [\"syrup\"]);\n});\n"
+   },
+   {
+    "what": "The report includes items exactly at the minimum, in alphabetical order",
+    "code": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { formatReport } from \"../src/report.ts\";\n\ntest(\"report boundary\", () => {\n  assert.equal(formatReport({ \"spoons\": 4, \"bags\": 4, \"jars\": 9 }, 4), \"Restock: bags (4), spoons (4)\");\n});\n"
+   },
+   {
+    "what": "Every item listed when all are at the minimum",
+    "code": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { restockList } from \"../src/restock.ts\";\n\ntest(\"all at minimum\", () => {\n  assert.deepEqual(restockList({ \"c\": 7, \"a\": 7, \"b\": 7 }, 7), [\"a\", \"b\", \"c\"]);\n});\n"
+   },
+   {
+    "what": "The stock passed in isn't changed",
+    "code": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { restockList } from \"../src/restock.ts\";\n\ntest(\"input untouched\", () => {\n  const stock = { \"x\": 1, \"y\": 5 };\n  restockList(stock, 5);\n  assert.deepEqual(stock, { \"x\": 1, \"y\": 5 });\n});\n"
+   }
+  ]
+ },
+ "flaw": {
+  "file": "src/restock.ts",
+  "replace": null,
+  "expect_failed": [
+   1,
+   3,
+   4
+  ]
+ }
+}

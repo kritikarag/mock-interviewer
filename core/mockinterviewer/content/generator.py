@@ -479,6 +479,9 @@ def validate_with_tests(draft: dict, spec: Spec, progress: ProgressFn, timeout_s
             return [_did_not_run(before.output_tail, spec.language)]
         progress(1, "done", "")
         progress(2, "active", "")
+        # Start the reference from a clean build: macOS make compares times to the second, so a solution
+        # written in the same second as the starter's build would reuse the starter's compiled objects.
+        shutil.rmtree(root / "build", ignore_errors=True)
         _write(root, draft["solution_files"])
         after = run_tests(root, cmd, timeout_s)
         if not after.ok:

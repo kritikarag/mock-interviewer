@@ -1,0 +1,68 @@
+{
+ "language": "JavaScript",
+ "spec": {
+  "kind": "coding",
+  "language": "JavaScript",
+  "topics": [
+   "Caching"
+  ],
+  "custom_topic": "",
+  "difficulty": "easy",
+  "minutes": 30,
+  "focus": "",
+  "gaps": [],
+  "avoid_titles": []
+ },
+ "draft": {
+  "title": "Recently Viewed Products Cache",
+  "summary": "Build an LRU cache class with get, set and size that evicts the least recently used entry when full. Tests cover eviction order, updates, missing keys, size and invalid capacity.",
+  "statement": "# Recently Viewed Products Cache\n\nAn online shop shows each visitor the product pages they looked at most recently. Loading a product page from the database is slow, so the team wants a small in-memory cache that keeps only the most recently used products and forgets the oldest one when it is full.\n\n## Task\n\n- Implement a class `LruCache` holding at most `capacity` entries.\n- `get(key)` returns the stored value, or `undefined` if the key isn't there. A successful `get` marks the key as most recently used.\n- `set(key, value)` stores or updates the value and marks the key as most recently used. If adding a new key goes over capacity, remove the least recently used key first.\n- `size` reports how many entries are stored.\n- The constructor throws a `RangeError` if `capacity` is not a positive integer.\n\n## Interface\n\n```js\nexport class LruCache {\n  constructor(capacity) {}   // capacity: max number of entries (positive integer)\n  get(key) {}                // key: any string or number; returns the value or undefined\n  set(key, value) {}         // stores value under key; returns nothing\n  get size() {}              // number of entries currently stored\n}\n```\n\n## Examples\n\n### Example 1\n\n**Input:** `c = new LruCache(2); c.set(\"a\", 1); c.set(\"b\", 2); c.get(\"a\"); c.set(\"c\", 3); c.get(\"b\")`\n\n**Output:** `undefined`\n\n**Explanation:** After setting a and b the cache is full. `get(\"a\")` makes a the most recent, so b is now the oldest. Setting c goes over capacity, so b is removed, and `get(\"b\")` returns undefined.\n\n### Example 2\n\n**Input:** `c = new LruCache(1); c.set(\"x\", 10); c.set(\"x\", 20); c.get(\"x\")`\n\n**Output:** `20`\n\n**Explanation:** Setting an existing key updates its value without adding a new entry, so nothing is removed and the size stays 1.\n\n### Example 3\n\n**Input:** `new LruCache(0)`\n\n**Output:** throws `RangeError`\n\n**Explanation:** A cache that can hold nothing is a configuration mistake, so the constructor refuses it.\n\n## Constraints\n\n- 1 <= capacity <= 10^5\n- Up to 10^5 operations; each `get` and `set` should take constant time on average.\n- Keys are strings or numbers; values can be anything, including `undefined`-free plain values.\n\n## Notes\n\n- Expiry by time, persistence and thread safety are out of scope.\n- Updating an existing key counts as using it.\n",
+  "starter_files": {
+   "src/lruCache.js": "export class LruCache {\n  constructor(capacity) {\n    this.capacity = capacity;\n  }\n\n  get(key) {\n    throw new Error(\"not implemented\");\n  }\n\n  set(key, value) {\n    throw new Error(\"not implemented\");\n  }\n\n  get size() {\n    return 0;\n  }\n}\n",
+   "test/lruCache.test.js": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { LruCache } from \"../src/lruCache.js\";\n\ntest(\"example 1: least recently used entry is evicted\", () => {\n  const c = new LruCache(2);\n  c.set(\"a\", 1);\n  c.set(\"b\", 2);\n  c.get(\"a\");\n  c.set(\"c\", 3);\n  assert.equal(c.get(\"b\"), undefined);\n});\n\ntest(\"example 2: updating a key keeps one entry\", () => {\n  const c = new LruCache(1);\n  c.set(\"x\", 10);\n  c.set(\"x\", 20);\n  assert.equal(c.get(\"x\"), 20);\n  assert.equal(c.size, 1);\n});\n\ntest(\"example 3: zero capacity throws RangeError\", () => {\n  assert.throws(() => new LruCache(0), RangeError);\n});\n\ntest(\"missing key returns undefined\", () => {\n  const c = new LruCache(3);\n  assert.equal(c.get(\"nope\"), undefined);\n});\n\ntest(\"size counts entries up to capacity\", () => {\n  const c = new LruCache(2);\n  c.set(1, \"one\");\n  assert.equal(c.size, 1);\n  c.set(2, \"two\");\n  c.set(3, \"three\");\n  assert.equal(c.size, 2);\n});\n\ntest(\"survivors keep their values after an eviction\", () => {\n  const c = new LruCache(2);\n  c.set(\"a\", 1);\n  c.set(\"b\", 2);\n  c.set(\"c\", 3);\n  assert.equal(c.get(\"b\"), 2);\n  assert.equal(c.get(\"c\"), 3);\n});\n",
+   "package.json": "{\n  \"name\": \"challenge\",\n  \"private\": true,\n  \"type\": \"module\",\n  \"scripts\": { \"test\": \"node --test\" }\n}\n"
+  },
+  "solution_files": {
+   "src/lruCache.js": "export class LruCache {\n  constructor(capacity) {\n    if (!Number.isInteger(capacity) || capacity < 1) {\n      throw new RangeError(\"capacity must be a positive integer\");\n    }\n    this.capacity = capacity;\n    this.entries = new Map();\n  }\n\n  get(key) {\n    if (!this.entries.has(key)) return undefined;\n    const value = this.entries.get(key);\n    this.entries.delete(key);\n    this.entries.set(key, value);\n    return value;\n  }\n\n  set(key, value) {\n    if (this.entries.has(key)) this.entries.delete(key);\n    this.entries.set(key, value);\n    if (this.entries.size > this.capacity) {\n      const oldest = this.entries.keys().next().value;\n      this.entries.delete(oldest);\n    }\n  }\n\n  get size() {\n    return this.entries.size;\n  }\n}\n"
+  },
+  "hidden_tests": [
+   {
+    "what": "Updating an existing key also makes it the most recently used",
+    "code": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { LruCache } from \"../src/lruCache.js\";\n\ntest(\"update refreshes recency\", () => {\n  const c = new LruCache(2);\n  c.set(\"a\", 1);\n  c.set(\"b\", 2);\n  c.set(\"a\", 5);\n  c.set(\"c\", 3);\n  assert.equal(c.get(\"b\"), undefined);\n  assert.equal(c.get(\"a\"), 5);\n});\n"
+   },
+   {
+    "what": "Capacity that isn't a whole number is rejected",
+    "code": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { LruCache } from \"../src/lruCache.js\";\n\ntest(\"non-integer capacity\", () => {\n  assert.throws(() => new LruCache(1.5), RangeError);\n  assert.throws(() => new LruCache(-2), RangeError);\n});\n"
+   },
+   {
+    "what": "Numeric keys and string keys are kept apart",
+    "code": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { LruCache } from \"../src/lruCache.js\";\n\ntest(\"number vs string keys\", () => {\n  const c = new LruCache(3);\n  c.set(1, \"number\");\n  c.set(\"1\", \"string\");\n  assert.equal(c.get(1), \"number\");\n  assert.equal(c.get(\"1\"), \"string\");\n  assert.equal(c.size, 2);\n});\n"
+   },
+   {
+    "what": "Falsy values like 0 and empty string are stored and returned",
+    "code": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { LruCache } from \"../src/lruCache.js\";\n\ntest(\"falsy values\", () => {\n  const c = new LruCache(2);\n  c.set(\"zero\", 0);\n  c.set(\"empty\", \"\");\n  assert.equal(c.get(\"zero\"), 0);\n  assert.equal(c.get(\"empty\"), \"\");\n});\n"
+   },
+   {
+    "what": "100,000 operations on a large cache finish quickly with the right survivors",
+    "code": "import { test } from \"node:test\";\nimport assert from \"node:assert/strict\";\nimport { LruCache } from \"../src/lruCache.js\";\n\ntest(\"many operations\", () => {\n  const c = new LruCache(1000);\n  const start = Date.now();\n  for (let i = 0; i < 100000; i++) c.set(i, i * 2);\n  assert.ok(Date.now() - start < 2000);\n  assert.equal(c.size, 1000);\n  assert.equal(c.get(98999), undefined);\n  assert.equal(c.get(99000), 198000);\n});\n"
+   }
+  ]
+ },
+ "flaw": {
+  "file": "src/lruCache.js",
+  "replace": [
+   [
+    "if (this.entries.has(key)) this.entries.delete(key);\n",
+    ""
+   ],
+   [
+    "!Number.isInteger(capacity) || capacity < 1",
+    "capacity < 1"
+   ]
+  ],
+  "expect_failed": [
+   1,
+   2
+  ]
+ }
+}

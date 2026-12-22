@@ -20,6 +20,7 @@ from .agent.grader import grade, to_markdown
 from .agent.interviewer import Interviewer
 from .agent.prompts import interviewer_system
 from .agent.tools import build_tools
+from .content import hidden
 from .content.bughunt import Challenge
 from .engine.clock import SessionClock
 from .engine.hints import HintLadder
@@ -95,6 +96,7 @@ class Session:
                 "recent_test_runs": self.test_runs[-3:],
                 "notes_tail": self.notes[-1500:],
                 "minutes_since_progress": round((now - self.detector.last_progress_at) / 60, 1),
+                "hidden_tests": len(self.challenge.hidden_tests or []),
             })
             return snap
 
@@ -237,14 +239,33 @@ class Session:
             self.clock.resume(self.now())
             if self.clock.current.ended_at is None:
                 self.clock.current.ended_at = self.now()
+        hidden_results = self.run_hidden_tests()
         self.emit({"type": "message", "text": "Grading the session..."})
         evidence = self._evidence()
+        if hidden_results is not None:
+            evidence["hidden_tests"] = hidden_results
         card = grade(self.grader_llm, evidence, self.format.rubric)
+        if hidden_results is not None:
+            card["hidden_tests"] = hidden_results
         path = self._save(card, evidence)
         from .saved import discard
         discard(self.data_dir)  # a finished interview can't be resumed
         self.emit({"type": "scorecard", "card": card, "path": str(path)})
         return card
+
+    def run_hidden_tests(self) -> dict | None:
+        """Run the question's hidden grading tests against the candidate's code (content/hidden.py)."""
+        tests = self.challenge.hidden_tests
+        if not tests or not hidden.supported(self.challenge.language) or not self.test_command:
+            return None
+        self.emit({"type": "message", "text": f"Running the {len(tests)} hidden tests..."})
+        from .content.generator import LANGUAGES
+        scaffold = LANGUAGES.get(self.challenge.language or "", {}).get("scaffold") or {}
+        try:
+            return hidden.run_hidden(self.challenge.folder, tests, self.challenge.language, self.test_command, scaffold)
+        except Exception as e:  # never lose the grade over this
+            self.emit({"type": "error", "text": f"Couldn't run the hidden tests: {type(e).__name__}: {e}"})
+            return None
 
     # ---- internals ----------------------------------------------------------
     def _agent_turn(self, trigger: str) -> None:

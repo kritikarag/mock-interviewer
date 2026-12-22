@@ -26,6 +26,7 @@ class Challenge:
     kind: str = "debugging"   # which interview format runs it (see formats/)
     test_command: str | None = None
     language: str | None = None
+    hidden_tests: list[dict] | None = None  # generated questions only: see content/hidden.py
 
 
 def _git(repo: Path, *args: str) -> str | None:

@@ -17,6 +17,8 @@ next request in readable form.
 | `conversation.py OUT ROUND FIELD TOPIC [ROLE]` | A whole conversation round (concepts deep dive or behavioural): catalog, question plan, chat, hint, pause, save and resume after a restart, grade, "practise this gap". Also checks the brief never leaks a question and the interviewer never reads out a model answer. `canned_conversation.py` is a scripted model for the same flow (used by CI on every OS). |
 | `ui_rounds.js` | The interview-type picker and conversation rounds in real VS Code: fields, rounds, Coming soon, language rules, an ML concepts round, a behavioural round for "any other role", and a secure code review. Same setup as `ui.js`. |
 | `ui.js` | The real extension in real VS Code (code-server) in Chromium: every screen, button, command and shortcut. Needs `bridge-lm/` installed as an extension (it adds a "Bridge" language model that answers through the bridge folder). Set `OUT` and `WS`; start code-server with `BRIDGE=$OUT/bridge` and `HOME=$OUT/home`. |
+| `hidden_check.py` | Hidden grading tests on this machine's toolchains, every language, no model needed: real-model questions saved in `hidden_fixtures/` go through the generator's checks, then the end-of-interview run on solved, flawed and renamed candidate code. Runs on Windows, macOS and Linux in `.github/workflows/hidden-tests.yml`. |
+| `hidden_ui.js` | Hidden tests in real VS Code: the building step, the preview and interview counts, and the scorecard's hidden-test block after a real model grades. Setup as for `ui.js`, plus `FLAWED_FILE` and `FLAWED_PATH` (the candidate's code to write). |
 
 Results of the last full run are in the pull request that added this folder.
 

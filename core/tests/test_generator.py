@@ -38,11 +38,22 @@ CODING_STATEMENT = ALGO_STATEMENT.replace("## Function signature", "## Interface
 REVIEW_STATEMENT = "# Review\n## The change\nAdds endpoints.\n## What to do\nReview PR.diff.\n"
 
 
+def hidden_test(name, call, expected):
+    return {"what": f"Checks {name}", "code": "import unittest\nfrom intervals import merge\n\n"
+            f"class H(unittest.TestCase):\n    def test_{name}(self):\n        self.assertEqual({call}, {expected})\n"}
+
+
+HIDDEN = [hidden_test("touching", "merge([[1, 2], [2, 3]])", "[[1, 3]]"),
+          hidden_test("unsorted", "merge([[5, 6], [1, 2]])", "[[1, 2], [5, 6]]"),
+          hidden_test("nested", "merge([[1, 10], [2, 3]])", "[[1, 10]]"),
+          hidden_test("single", "merge([[4, 4]])", "[[4, 4]]")]
+
+
 def draft(**over):
     d = {"title": "Merge booking windows", "summary": "Merge overlapping intervals.",
          "statement": ALGO_STATEMENT,
          "starter_files": {"intervals.py": STUB, "test_intervals.py": TESTS},
-         "solution_files": {"intervals.py": SOLVED}}
+         "solution_files": {"intervals.py": SOLVED}, "hidden_tests": HIDDEN}
     d.update(over)
     return Completion(json.dumps(d))
 
@@ -65,7 +76,11 @@ def test_generates_a_validated_challenge(tmp_path):
     assert "attempts" not in g.preview()
     assert list((tmp_path / "data" / "generated").glob("*/reference/intervals.py"))
     assert ("Arrays & strings" in llm.calls[0]["messages"][0].text)
-    assert [s for s in steps if s[1] == "done"][-1][0] == 3
+    assert [s for s in steps if s[1] == "done"][-1][0] == 4
+    assert g.preview()["hiddenTests"] == 4
+    assert not list(folder.glob("test_hidden*"))                  # hidden tests never reach the workspace
+    assert [t["path"] for t in g.challenge.hidden_tests][:2] == ["test_hidden_1.py", "test_hidden_2.py"]
+    assert list((tmp_path / "data" / "generated").glob("*/hidden/test_hidden_4.py"))
     assert g.preview()["tags"][:2] == ["Algorithms", "Arrays & strings"]
 
 
@@ -128,7 +143,10 @@ def cpp_draft(stub=CPP_STUB):
     return {"title": "Sum it", "summary": "Add numbers.", "statement": CODING_STATEMENT,
             "starter_files": {"CMakeLists.txt": BROKEN_CMAKE, "include/total.h": CPP_HEADER,
                               "src/total.cpp": stub, "tests/test_total.cpp": CPP_TEST},
-            "solution_files": {"src/total.cpp": CPP_SOLVED, "CMakeLists.txt": BROKEN_CMAKE}}
+            "solution_files": {"src/total.cpp": CPP_SOLVED, "CMakeLists.txt": BROKEN_CMAKE},
+            "hidden_tests": [{"what": f"Sum of {xs}", "code": '#include "total.h"\n#include "check.h"\n'
+                              f'int main() {{ CHECK_EQ(total({{{xs}}}), {want}); return check_summary(); }}\n'}
+                             for xs, want in [("5", 5), ("-1, 1", 0), ("2, 2, 2", 6)]]}
 
 
 def test_cpp_build_files_come_from_the_tool_not_the_model():

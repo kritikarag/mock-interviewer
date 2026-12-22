@@ -1,8 +1,10 @@
 """Drive the real RPC server as a subprocess, playing the part of the VS Code extension."""
 import json
 import os
+import queue
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 from test_session import repo  # noqa: F401  (fixture)
@@ -12,8 +14,25 @@ CORE = Path(__file__).resolve().parents[1]
 
 def test_rpc_round_trip_with_llm_bridge(repo, tmp_path):  # noqa: F811
     env = {**os.environ, "PYTHONPATH": str(CORE), "HOME": str(tmp_path)}
+    err = open(tmp_path / "stderr.txt", "w+", encoding="utf-8")
     proc = subprocess.Popen([sys.executable, "-m", "mockinterviewer.rpc"], stdin=subprocess.PIPE,
-                            stdout=subprocess.PIPE, text=True, env=env, bufsize=1)
+                            stdout=subprocess.PIPE, stderr=err, text=True, encoding="utf-8", env=env, bufsize=1)
+    # Read on a thread so a silent server fails the test with its stderr instead of hanging the run.
+    lines: queue.Queue = queue.Queue()
+    threading.Thread(target=lambda: [lines.put(x) for x in proc.stdout] + [lines.put(None)], daemon=True).start()
+    seen: list[str] = []
+
+    def read() -> dict:
+        try:
+            line = lines.get(timeout=30)
+        except queue.Empty:
+            line = None
+        if line is None:
+            proc.kill()
+            err.seek(0)
+            raise AssertionError(f"server went quiet. exit={proc.poll()}\nstdout so far:\n{''.join(seen)}\nstderr:\n{err.read()[-4000:]}")
+        seen.append(line)
+        return json.loads(line)
 
     def send(obj):
         proc.stdin.write(json.dumps(obj) + "\n")
@@ -28,7 +47,7 @@ def test_rpc_round_trip_with_llm_bridge(repo, tmp_path):  # noqa: F811
     ]
     events, start_result, seen_tool_result = [], None, False
     while start_result is None:
-        msg = json.loads(proc.stdout.readline())
+        msg = read()
         if msg.get("method") == "llm.complete":
             if msg["params"]["messages"][-1]["role"] == "tool":
                 seen_tool_result = True

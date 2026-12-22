@@ -8,8 +8,16 @@ on:
   pull_request:
     paths: ["extension/**", ".github/workflows/talkback.yml"]
   push:
-    branches: ["claude/**"]
+    branches: [main]
     paths: ["extension/**", ".github/workflows/talkback.yml"]
+  workflow_dispatch:
+
+# A branch with a pull request used to run every job twice (push + pull_request), which overloaded the
+# free macOS runners: jobs were cancelled unstarted ("not acquired by Runner") and sent failure emails.
+# Run once per pull request, and drop a run that a newer push replaces.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   voice:

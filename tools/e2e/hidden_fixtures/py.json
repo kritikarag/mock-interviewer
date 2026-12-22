@@ -1,0 +1,62 @@
+{
+ "language": "Python",
+ "spec": {
+  "kind": "algorithms",
+  "language": "Python",
+  "topics": [
+   "Arrays & strings"
+  ],
+  "custom_topic": "",
+  "difficulty": "medium",
+  "minutes": 45,
+  "focus": "",
+  "gaps": [],
+  "avoid_titles": []
+ },
+ "draft": {
+  "title": "Longest Quiet Stretch",
+  "summary": "Find the length of the longest contiguous run of readings whose max and min differ by at most a limit. Tests cover the worked examples, single and empty inputs, increasing data and a 100,000-reading input with a time limit.",
+  "statement": "# Longest Quiet Stretch\n\nA library installed a noise sensor in its reading room. Every minute it records one reading. The staff want to know the longest run of consecutive minutes during which the noise stayed steady, meaning the loudest and quietest reading in that run differ by no more than a chosen limit.\n\n## Task\n\nGiven a list of integer noise readings and a non-negative integer `limit`, return the length of the longest contiguous stretch of readings in which the maximum reading minus the minimum reading is at most `limit`. If there are no readings, return 0.\n\n## Function signature\n\n```python\ndef longest_quiet_stretch(readings: list[int], limit: int) -> int:\n    ...\n```\n\n- `readings`: the sensor readings in time order.\n- `limit`: the largest allowed difference between the loudest and quietest reading in a stretch.\n- Returns the length of the longest valid stretch.\n\n## Examples\n\n### Example 1\n\n**Input:** readings = [5, 9, 6, 7, 3, 4, 4, 8], limit = 3\n\n**Output:** 3\n\n**Explanation:** [5, 9] already differs by 4, so any stretch with both fails. [9, 6, 7] has max 9 and min 6, a difference of 3, which is allowed; adding the 3 after it makes the difference 6. [3, 4, 4] has difference 1; adding 8 makes it 5. No stretch of length 4 stays within 3, so the answer is 3.\n\n### Example 2\n\n**Input:** readings = [], limit = 2\n\n**Output:** 0\n\n**Explanation:** There are no readings, so there is no stretch at all.\n\n### Example 3\n\n**Input:** readings = [7, 7, 7], limit = 0\n\n**Output:** 3\n\n**Explanation:** Every reading is the same, so the whole list has difference 0, which is within a limit of 0.\n\n## Constraints\n\n- 0 <= len(readings) <= 10^5\n- -10^9 <= readings[i] <= 10^9\n- 0 <= limit <= 2 * 10^9\n- Your function should handle 10^5 readings in well under a second.\n\n## Notes\n\n- A stretch is a contiguous part of the list; you can't skip readings.\n- A single reading is always a valid stretch of length 1.\n- Only the length is returned, not the stretch itself.\n",
+  "starter_files": {
+   "quiet.py": "def longest_quiet_stretch(readings: list[int], limit: int) -> int:\n    \"\"\"Return the length of the longest contiguous stretch whose max - min <= limit.\"\"\"\n    return -1\n",
+   "test_quiet.py": "import time\nimport unittest\n\nfrom quiet import longest_quiet_stretch\n\n\nclass LongestQuietStretchTest(unittest.TestCase):\n    def test_example_typical(self):\n        self.assertEqual(longest_quiet_stretch([5, 9, 6, 7, 3, 4, 4, 8], 3), 3)\n\n    def test_example_empty(self):\n        self.assertEqual(longest_quiet_stretch([], 2), 0)\n\n    def test_example_all_equal_zero_limit(self):\n        self.assertEqual(longest_quiet_stretch([7, 7, 7], 0), 3)\n\n    def test_single_reading(self):\n        self.assertEqual(longest_quiet_stretch([42], 0), 1)\n\n    def test_increasing(self):\n        self.assertEqual(longest_quiet_stretch([1, 2, 3, 4, 5], 2), 3)\n\n    def test_no_two_readings_close(self):\n        self.assertEqual(longest_quiet_stretch([1, 10, 20], 5), 1)\n\n    def test_large_input_is_fast(self):\n        readings = [i % 2 for i in range(100_000)]\n        start = time.perf_counter()\n        result = longest_quiet_stretch(readings, 1)\n        elapsed = time.perf_counter() - start\n        self.assertEqual(result, 100_000)\n        self.assertLess(elapsed, 2.0)\n"
+  },
+  "solution_files": {
+   "quiet.py": "from collections import deque\n\n\ndef longest_quiet_stretch(readings: list[int], limit: int) -> int:\n    \"\"\"Return the length of the longest contiguous stretch whose max - min <= limit.\"\"\"\n    highs: deque[int] = deque()  # indices, readings decreasing\n    lows: deque[int] = deque()   # indices, readings increasing\n    left = 0\n    best = 0\n    for right, value in enumerate(readings):\n        while highs and readings[highs[-1]] <= value:\n            highs.pop()\n        highs.append(right)\n        while lows and readings[lows[-1]] >= value:\n            lows.pop()\n        lows.append(right)\n        while readings[highs[0]] - readings[lows[0]] > limit:\n            left += 1\n            if highs[0] < left:\n                highs.popleft()\n            if lows[0] < left:\n                lows.popleft()\n        best = max(best, right - left + 1)\n    return best\n"
+  },
+  "hidden_tests": [
+   {
+    "what": "Readings that are all negative",
+    "code": "import time\nimport unittest\n\nfrom quiet import longest_quiet_stretch\n\n\nclass NegativeReadingsTest(unittest.TestCase):\n    def test_negative(self):\n        self.assertEqual(longest_quiet_stretch([-5, -3, -4, -10, -9], 2), 3)\n"
+   },
+   {
+    "what": "The longest stretch is at the very end of the list",
+    "code": "import time\nimport unittest\n\nfrom quiet import longest_quiet_stretch\n\n\nclass StretchAtEndTest(unittest.TestCase):\n    def test_end(self):\n        self.assertEqual(longest_quiet_stretch([100, 1, 50, 2, 3, 3, 2], 1), 4)\n"
+   },
+   {
+    "what": "A limit bigger than any difference covers the whole list",
+    "code": "import time\nimport unittest\n\nfrom quiet import longest_quiet_stretch\n\n\nclass WholeListTest(unittest.TestCase):\n    def test_whole(self):\n        self.assertEqual(longest_quiet_stretch([3, 9, 1, 12], 100), 4)\n"
+   },
+   {
+    "what": "An old loudest reading stops counting once the stretch moves past it",
+    "code": "import time\nimport unittest\n\nfrom quiet import longest_quiet_stretch\n\n\nclass MovingMaxTest(unittest.TestCase):\n    def test_moving_max(self):\n        self.assertEqual(longest_quiet_stretch([1, 5, 2, 3, 4, 9, 8], 3), 4)\n"
+   },
+   {
+    "what": "100,000 widely spread readings finish in under 2 seconds",
+    "code": "import time\nimport unittest\n\nfrom quiet import longest_quiet_stretch\n\n\nclass LargeSpreadTest(unittest.TestCase):\n    def test_large(self):\n        readings = [(i * 7919) % 1_000_000 for i in range(100_000)]\n        start = time.perf_counter()\n        result = longest_quiet_stretch(readings, 999_999)\n        self.assertLess(time.perf_counter() - start, 2.0)\n        self.assertEqual(result, 100_000)\n"
+   }
+  ]
+ },
+ "flaw": {
+  "file": "quiet.py",
+  "replace": [
+   [
+    "while readings[highs[0]] - readings[lows[0]] > limit:",
+    "while readings[highs[0]] - readings[lows[0]] > limit + 1:"
+   ]
+  ],
+  "expect_failed": [
+   4
+  ]
+ }
+}

@@ -128,6 +128,22 @@ export function panelHtml(): string {
   .dim { font-size: 12px; } .dim .track { height: 6px; border-radius: 3px; background: var(--border); margin-top: 4px; }
   .dim .fill { height: 6px; border-radius: 3px; background: var(--accent); }
   .dim .fill.low { background: var(--warn); }
+  /* hidden tests */
+  .lock { width: 15px; height: 15px; flex: none; color: var(--accent); }
+  body.vscode-dark .lock, body.vscode-high-contrast .lock { color: #b9a2ff; }
+  .hiddenbox { border: 2px solid var(--accent); background: var(--tint); display: flex; gap: 9px; align-items: flex-start; padding: 9px 11px; }
+  #hiddenNote { display: none; align-items: center; gap: 5px; font-size: 11.5px; color: var(--muted); }
+  #scHidden { display: none; border: 2px solid var(--accent); border-radius: 8px; padding: 10px 12px 4px; }
+  #scHidden .segs { display: flex; gap: 3px; margin: 9px 0 6px; } #scHidden .seg1 { flex: 1; height: 6px; border-radius: 3px; background: var(--accent); }
+  #scHidden .seg1.bad { background: var(--warn); }
+  #scHidden details { border-top: 1px solid var(--border); }
+  #scHidden summary { display: flex; gap: 8px; align-items: flex-start; padding: 8px 2px; cursor: pointer; list-style: none; font-size: 12.5px; }
+  #scHidden summary::-webkit-details-marker { display: none; }
+  #scHidden summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .res { width: 18px; height: 18px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 11px; }
+  .res.ok { background: var(--accent); color: var(--on-accent); } .res.bad { border: 2px solid var(--warn); color: var(--warn); font-weight: 700; }
+  #scHidden pre { margin: 0 2px 10px 28px; padding: 8px 10px; border-radius: 6px; background: var(--vscode-textCodeBlock-background, rgba(128,128,128,.12));
+    font-family: var(--vscode-editor-font-family); font-size: 11.5px; white-space: pre-wrap; word-break: break-word; }
 </style></head>
 <body>
 
@@ -161,6 +177,8 @@ export function panelHtml(): string {
   <p id="pvSummary" style="margin:0;line-height:1.55"></p>
   <div class="box"><b>Created in your workspace</b><div id="pvFiles" class="mono" style="margin-top:4px"></div>
     <div class="sub" id="pvCheck" style="margin-top:6px"></div></div>
+  <div class="box hiddenbox" id="pvHidden" style="display:none"><svg class="lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><div><b id="pvHiddenCount"></b>
+    <div class="sub">They run when you finish and count toward your score. You'll see what each one checked on the scorecard.</div></div></div>
   <div class="row"><button class="ghost" id="regen">Regenerate</button><button class="ghost" id="back">Change settings</button>
     <span class="spacer"></span><button class="primary" id="start">Start interview</button></div>
 </section>
@@ -204,6 +222,7 @@ export function panelHtml(): string {
       <button class="ghost" id="hint">Hint<span class="badge" id="hintBadge">0/4</span></button>
       <span class="spacer"></span><button class="primary" id="next">Next stage</button>
     </div>
+    <div id="hiddenNote" title="Hidden tests aren't in your folder. They run on your code when you finish and count toward your score."><svg class="lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span id="hiddenNoteText"></span></div>
     <div class="row"><button class="link" id="pauseLink">Pause</button><button class="link" id="endLink">End early and grade</button>
       <span class="spacer"></span><span class="sub">Ctrl+Alt+P pauses</span></div>
   </div>
@@ -212,6 +231,7 @@ export function panelHtml(): string {
 <section id="score" class="screen" aria-label="Scorecard">
   <div class="row" style="flex-wrap:nowrap;gap:12px"><div class="overall" id="scOverall"></div>
     <div><h1 id="scVerdict"></h1><div class="sub" id="scMeta"></div></div></div>
+  <div id="scHidden" aria-label="Hidden tests"></div>
   <div id="scDims" style="display:flex;flex-direction:column;gap:8px"></div>
   <div class="box"><b>Next focus</b><div id="scFocus" style="margin-top:3px"></div></div>
   <div class="row"><button class="primary" id="practise" style="flex:1">Practise this gap: new question</button><button class="ghost" id="newSetup">New setup</button></div>
@@ -239,7 +259,8 @@ export function panelHtml(): string {
                  ['debugging', 'Debugging', 'Find and fix a planted bug'], ['review', 'Code review', 'Review a pull request diff']];
   const TOPICS = ['Arrays & strings', 'Hash maps', 'Graphs', 'Dynamic programming', 'Caching', 'Concurrency', 'APIs & HTTP', 'SQL & data', 'Async & queues', 'Testing'];
   const DIFFS = ['easy', 'medium', 'hard'], DURS = [30, 45, 60], STYLES = ['strict', 'friendly'];
-  const STEP_NAMES = ['Draft the question', 'Check the tests fail on the starter code', 'Check the reference solution passes', 'Write files to your workspace'];
+  const LOCK_SVG = '<svg class="lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+  const STEP_NAMES = ['Draft the question', 'Check the tests fail on the starter code', 'Check the reference solution passes', 'Check the hidden tests', 'Write files to your workspace'];
 
   const saved = vscode.getState() || {};
   let setup = Object.assign({ kind: 'coding', topics: [], custom: '', language: 'Python', difficulty: 'medium', minutes: 45, style: 'strict' }, saved.setup || {});
@@ -549,9 +570,27 @@ export function panelHtml(): string {
     $('scDims').innerHTML = Object.entries(card.scores || {}).map(([k, v]) =>
       '<div class="dim" title="' + esc(v.evidence) + '"><div class="row"><span>' + esc(k.replace(/_/g, ' ')) + '</span><span class="spacer"></span><span class="muted">' + v.score + ' / 4</span></div>' +
       '<div class="track"><div class="fill' + (v.score < 3 ? ' low' : '') + '" style="width:' + (v.score * 25) + '%"></div></div></div>').join('');
+    renderHidden(card.hidden_tests);
     $('scFocus').textContent = card.next_focus || '';
     $('practise').style.display = card.next_focus ? '' : 'none';
     show('score');
+  }
+  function renderHidden(h) {
+    const box = $('scHidden');
+    if (!h || !h.total) { box.style.display = 'none'; box.innerHTML = ''; return; }
+    const badge = $('testsBadge').textContent, visible = badge.includes('/') ? 'Visible tests: ' + badge + ' at your last run. ' : '';
+    box.innerHTML = '<div class="row" style="flex-wrap:nowrap">' + LOCK_SVG + '<b>Hidden tests</b><span class="spacer"></span><b>' +
+      h.passed + ' of ' + h.total + ' passed</b></div>' +
+      '<div class="segs">' + h.results.map(r => '<div class="seg1' + (r.ok ? '' : ' bad') + '"></div>').join('') + '</div>' +
+      '<div class="sub" style="margin-bottom:4px">' + visible + (h.results.some(r => r.detail) ? 'Open a failed test to see what went wrong.' : '') + '</div>' +
+      (h.note ? '<div class="sub" style="color:var(--warn);margin-bottom:6px">' + esc(h.note) + '</div>' : '') +
+      h.results.map(r => {
+        const mark = r.ok ? '<span class="res ok" aria-label="passed">✓</span>' : '<span class="res bad" aria-label="failed">✕</span>';
+        const head = '<summary>' + mark + '<span style="flex:1">' + esc(r.what) + '</span>' + (r.detail ? '<span class="muted" style="font-size:11px">Show</span>' : '') + '</summary>';
+        return r.detail ? '<details>' + head + '<pre>' + esc(r.detail) + '</pre></details>'
+                        : '<details>' + head.replace('<summary>', '<summary tabindex="-1" style="cursor:default">') + '</details>';
+      }).join('');
+    box.style.display = 'block';
   }
   $('practise').onclick = () => generate({ focus: lastCard && lastCard.next_focus, avoid: preview ? [preview.title] : [] });
   $('newSetup').onclick = () => show('setup');
@@ -559,7 +598,7 @@ export function panelHtml(): string {
   window.addEventListener('message', ({ data: ev }) => {
     switch (ev.type) {
       case 'languages': langs = ev.list; renderSetup(); break;
-      case 'gen': { const st = { ...stepState }; if (ev.step === 0 && ev.status === 'active') { for (let k = 1; k < 4; k++) delete st[k]; }
+      case 'gen': { const st = { ...stepState }; if (ev.step === 0 && ev.status === 'active') { for (let k = 1; k < STEP_NAMES.length; k++) delete st[k]; }
         st[ev.step] = { status: ev.status, detail: ev.detail }; renderSteps(st); break; }
       case 'genError': show('setup'); $('summary').textContent = "Couldn't build a question: " + ev.text; break;
       case 'preview':
@@ -570,6 +609,8 @@ export function panelHtml(): string {
         $('pvFiles').innerHTML = preview.files.map(esc).join('<br>');
         $('pvCheck').textContent = preview.kind === 'review' ? 'The planted issues are kept from you; the interviewer and grader use them.'
           : 'Checked before you see it: the tests fail on the starter code and pass on a hidden reference solution.';
+        $('pvHidden').style.display = preview.hiddenTests ? 'flex' : 'none';
+        $('pvHiddenCount').textContent = preview.hiddenTests + ' hidden tests';
         $('start').disabled = false;
         show('preview'); break;
       case 'reset':
@@ -578,6 +619,8 @@ export function panelHtml(): string {
       case 'state': {
         const before = state && state.current_stage;
         state = ev.state; receivedAt = Date.now(); setPaused(!!state.paused);
+        $('hiddenNote').style.display = state.hidden_tests ? 'flex' : 'none';
+        $('hiddenNoteText').textContent = '+ ' + state.hidden_tests + ' hidden tests run when you finish';
         if (before && before !== state.current_stage && !state.paused) {
           const cur = state.stages.find(s => s.id === state.current_stage);
           if (cur) talk.enqueue('Next stage: ' + cur.name + '. ' + (cur.goal || ''), null);

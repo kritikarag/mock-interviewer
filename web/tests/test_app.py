@@ -25,6 +25,10 @@ DRAFT = {
                                        "    def test_two(self):\n        self.assertEqual(total([1, 2]), 3)\n\n"
                                        "    def test_empty(self):\n        self.assertEqual(total([]), 0)\n"},
     "solution_files": {"total.py": "def total(xs):\n    return sum(xs)\n"},
+    "hidden_tests": [{"what": what, "code": "import unittest\nfrom total import total\n\n\nclass H(unittest.TestCase):\n"
+                                            f"    def test_it(self):\n        self.assertEqual(total({xs}), {want})\n"}
+                     for what, xs, want in [("One number", "[7]", 7), ("Negative numbers", "[-2, -3]", -5),
+                                            ("Numbers that cancel out", "[4, -4]", 0), ("A long list", "list(range(1000))", 499500)]],
 }
 
 

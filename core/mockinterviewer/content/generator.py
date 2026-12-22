@@ -42,7 +42,7 @@ from ..agent.grader import extract_json
 from ..formats import get as get_format
 from ..llm.base import AssistantMsg, LLMClient, UserMsg
 from ..workspace.tests import run_tests
-from . import scaffolds
+from . import hidden, scaffolds
 from .bughunt import Challenge
 
 MAX_ATTEMPTS = 3
@@ -184,20 +184,22 @@ self-contained, realistic and solvable in the time given. Return ONLY one JSON o
   "statement": "<the full problem statement in Markdown, as PROBLEM.md: context, requirements, interface, examples, constraints>",
   "starter_files": {"<relative/path>": "<full file content>", ...},
   "solution_files": {"<relative/path>": "<full content of each file the reference solution changes>", ...},
-  "issues": ["<only for code review: each planted issue, one sentence>"]
+  "issues": ["<only for code review: each planted issue, one sentence>"],
+  "hidden_tests": [{"what": "<what this hidden test checks, one line>", "code": "<full test file content>"}, ...]
 }
 Rules:
 - Paths are relative, use forward slashes, and stay inside the folder. At most 12 files in total.
 - starter_files includes the visible tests. Build and project files are written by the tool: follow the
   language notes exactly for where code and tests go, and don't write the files they say the tool adds.
 - solution_files never changes or adds test files: the reference solution must pass the SAME tests.
+- hidden_tests is for every type except code review (leave it out there). It's never shown to the candidate.
 - Tests are deterministic: no network, no real clock or sleeps longer than 100 ms, no randomness without a fixed seed.
 - Don't put the solution, or hints toward it, in comments of the starter files."""
 
 ProgressFn = Callable[[int, str, str], None]  # (step, status, detail); status: active | done
 # A redraft restarts step 0 as "active" with no detail: the panel never shows retry or pass/fail counts.
 STEPS = ["Draft the question", "Check the tests fail on the starter code",
-         "Check the reference solution passes", "Write files to your workspace"]
+         "Check the reference solution passes", "Check the hidden tests", "Write files to your workspace"]
 
 
 class GenerationError(Exception):
@@ -232,14 +234,15 @@ class Generated:
                 self.spec.language, self.spec.difficulty.capitalize()]
         return {"id": self.id, "title": self.challenge.title, "summary": self.summary, "files": self.files,
                 "folder": str(self.challenge.folder), "kind": self.spec.kind, "language": self.spec.language,
-                "minutes": self.spec.minutes, "tags": tags}
+                "minutes": self.spec.minutes, "tags": tags, "hiddenTests": len(self.challenge.hidden_tests or [])}
 
 
 # ---- toolchains -----------------------------------------------------------------
 
 def _node_version() -> tuple[int, int] | None:
     try:
-        out = subprocess.run(["node", "--version"], capture_output=True, text=True, timeout=10).stdout
+        out = subprocess.run(["node", "--version"], capture_output=True, text=True, timeout=10,
+                             stdin=subprocess.DEVNULL).stdout
     except (OSError, subprocess.TimeoutExpired):
         return None
     m = re.match(r"v(\d+)\.(\d+)", out.strip())
@@ -292,6 +295,7 @@ def build_prompt(spec: Spec) -> str:
         lines.append(f"Language: {spec.language}. {lang['how']} Tests run with: {lang['test_command']}")
         lines.append("Write 5 to 12 focused test cases, including edge cases. The statement's worked examples are "
                      "among them, with the same inputs and expected outputs.")
+        lines.append(hidden.brief(spec.language))
     else:
         lines.append(f"Language of the code in the diff: {spec.language}.")
     if spec.focus:
@@ -404,6 +408,12 @@ def check_shape(draft: dict, spec: Spec) -> list[str]:
         for p in solution:
             if _is_test_file(p) and starter.get(p) != solution[p]:
                 errors.append(f"solution_files changes the test file '{p}': the solution must pass the same tests")
+        errors += hidden.shape_errors(draft, spec.language)
+        taken = {hidden.path_for(spec.language, n) for n in range(1, hidden.MAX_HIDDEN + 1)}
+        for p in [*starter, *solution]:
+            if p.replace("\\", "/") in taken:
+                errors.append(f"'{p}' is where the tool saves a hidden test: put hidden tests in 'hidden_tests' only, "
+                              "and give visible files other names")
     return errors
 
 
@@ -470,6 +480,9 @@ def validate_with_tests(draft: dict, spec: Spec, progress: ProgressFn, timeout_s
             return [_did_not_run(before.output_tail, spec.language)]
         progress(1, "done", "")
         progress(2, "active", "")
+        # Start the reference from a clean build: macOS make compares times to the second, so a solution
+        # written in the same second as the starter's build would reuse the starter's compiled objects.
+        shutil.rmtree(root / "build", ignore_errors=True)
         _write(root, draft["solution_files"])
         after = run_tests(root, cmd, timeout_s)
         if not after.ok:
@@ -478,6 +491,34 @@ def validate_with_tests(draft: dict, spec: Spec, progress: ProgressFn, timeout_s
                     "solution passes every test." + ("\nErrors:\n" + "\n".join(errs) if errs else "")
                     + "\nEnd of the output:\n" + after.output_tail[-2500:]]
         progress(2, "done", "")
+        progress(3, "active", "")
+        problems = check_hidden(draft, spec, root, timeout_s)
+        if problems:
+            return problems
+        progress(3, "done", "")
+    return []
+
+
+def check_hidden(draft: dict, spec: Spec, solved: Path, timeout_s: int = 300) -> list[str]:
+    """The hidden tests must pass on the reference solution and must not all pass on the starter code."""
+    tests = hidden.normalise(draft, spec.language)
+    if not tests:
+        return []
+    cmd = LANGUAGES[spec.language]["test_command"]
+    scaffold = LANGUAGES[spec.language].get("scaffold") or {}
+    on_ref = hidden.run_together(solved, tests, spec.language, cmd, scaffold, timeout_s)
+    if not on_ref.ok:
+        errs = key_errors(on_ref.output_tail)
+        return ["The hidden tests FAIL with the reference solution applied (they run on their own, without the visible "
+                "test files). Fix the hidden tests or the solution so the solution passes every hidden test."
+                + ("\nErrors:\n" + "\n".join(errs) if errs else "") + "\nEnd of the output:\n" + on_ref.output_tail[-2500:]]
+    with tempfile.TemporaryDirectory(prefix="mi-gen-", ignore_cleanup_errors=True) as tmp:
+        start = Path(tmp)
+        _write(start, draft["starter_files"])
+        on_starter = hidden.run_together(start, tests, spec.language, cmd, scaffold, timeout_s)
+    if on_starter.ok:
+        return ["The hidden tests PASS on the starter code, so they don't check anything the candidate has to build. "
+                "Each hidden test must check required behaviour that the stubs don't have."]
     return []
 
 
@@ -546,7 +587,7 @@ def generate(llm: LLMClient, spec: Spec, workspace_root: Path, data_dir: Path,
     else:
         raise GenerationError(_failure_message(spec, problems, data_dir))
 
-    progress(3, "active", "")
+    progress(4, "active", "")
     gid = uuid.uuid4().hex[:8]
     slug = _slug(draft["title"])
     folder = workspace_root / "mock-interviews" / f"{date.today().isoformat()}-{slug}"
@@ -562,6 +603,8 @@ def generate(llm: LLMClient, spec: Spec, workspace_root: Path, data_dir: Path,
     ref_dir = data_dir / "generated" / f"{folder.name}"
     ref_dir.mkdir(parents=True, exist_ok=True)  # a code review has no reference files, but still gets challenge.json
     _write(ref_dir / "reference", solution)
+    hidden_tests = hidden.normalise(draft, spec.language) if get_format(spec.kind).uses_tests else []
+    _write(ref_dir / "hidden", {t["path"]: t["code"] for t in hidden_tests})
     (ref_dir / "challenge.json").write_text(
         json.dumps({"spec": spec.__dict__, "draft": draft, "attempts": attempt}, indent=1), encoding="utf-8")
 
@@ -569,7 +612,7 @@ def generate(llm: LLMClient, spec: Spec, workspace_root: Path, data_dir: Path,
         repo_root=folder, folder=folder, title=draft["title"].strip(), statement=draft["statement"][:6000],
         answer_diff=answer_key(starter, solution, issues) or None, kind=spec.kind,
         test_command=None if spec.kind == "review" else LANGUAGES[spec.language]["test_command"],
-        language=spec.language,
+        language=spec.language, hidden_tests=hidden_tests or None,
     )
-    progress(3, "done", str(folder))
+    progress(4, "done", str(folder))
     return Generated(gid, challenge, draft["summary"].strip(), sorted(starter), attempt, spec)

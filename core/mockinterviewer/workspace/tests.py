@@ -174,7 +174,9 @@ def run_tests(folder: Path, command: str | None, timeout_s: int = 120) -> TestRu
     if not cmd:
         return TestRun("", 2, 0, 0, "No test command found. Set one in the settings.", "no test command")
     try:
-        proc = subprocess.run(cmd, shell=True, cwd=folder, capture_output=True, text=True,
+        # stdin=DEVNULL: the RPC server reads its own stdin pipe on another thread, and on Windows a child
+        # that inherits that pipe makes Popen block until the pending read finishes (a hang).
+        proc = subprocess.run(cmd, shell=True, cwd=folder, capture_output=True, text=True, stdin=subprocess.DEVNULL,
                               encoding="utf-8", errors="replace", timeout=timeout_s)
         out = (proc.stdout + "\n" + proc.stderr).strip()
         code = proc.returncode

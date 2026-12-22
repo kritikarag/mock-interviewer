@@ -26,11 +26,13 @@ class Challenge:
     kind: str = "debugging"   # which interview format runs it (see formats/)
     test_command: str | None = None
     language: str | None = None
+    hidden_tests: list[dict] | None = None  # generated questions only: see content/hidden.py
 
 
 def _git(repo: Path, *args: str) -> str | None:
     try:
-        r = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, timeout=20)
+        r = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, timeout=20,
+                           stdin=subprocess.DEVNULL)
         return r.stdout if r.returncode == 0 else None
     except (OSError, subprocess.TimeoutExpired):
         return None

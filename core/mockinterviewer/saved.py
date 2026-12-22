@@ -54,7 +54,8 @@ def save(s) -> Path:
         "version": VERSION,
         "saved_at": now,
         "challenge": {"folder": str(c.folder), "repo_root": str(c.repo_root), "title": c.title, "statement": c.statement,
-                      "answer_diff": c.answer_diff, "kind": c.kind, "test_command": c.test_command, "language": c.language},
+                      "answer_diff": c.answer_diff, "kind": c.kind, "test_command": c.test_command, "language": c.language,
+                      "hidden_tests": c.hidden_tests},
         "settings": {"minutes": s.minutes, "style": s.style, "stuck_minutes": s.stuck_minutes, "test_command": s.test_command},
         "clock": {"started_at": s.clock.started_at, "pauses": s.clock.pauses,
                   "records": [{"stage": r.stage.id, "started_at": r.started_at, "ended_at": r.ended_at,
@@ -117,7 +118,8 @@ def restore(data_dir: Path, interviewer_llm: LLMClient, grader_llm: LLMClient, e
     ch = Challenge(repo_root=Path(data["challenge"]["repo_root"]), folder=Path(data["challenge"]["folder"]),
                    title=data["challenge"]["title"], statement=data["challenge"]["statement"],
                    answer_diff=data["challenge"]["answer_diff"], kind=data["challenge"]["kind"],
-                   test_command=data["challenge"]["test_command"], language=data["challenge"]["language"])
+                   test_command=data["challenge"]["test_command"], language=data["challenge"]["language"],
+                   hidden_tests=data["challenge"].get("hidden_tests"))
     st = data["settings"]
     kwargs = {"clock": clock} if clock else {}
     s = Session(ch, interviewer_llm, grader_llm, emit, test_command=st["test_command"], style=st["style"],

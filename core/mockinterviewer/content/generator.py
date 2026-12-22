@@ -194,7 +194,8 @@ Rules:
 - Tests are deterministic: no network, no real clock or sleeps longer than 100 ms, no randomness without a fixed seed.
 - Don't put the solution, or hints toward it, in comments of the starter files."""
 
-ProgressFn = Callable[[int, str, str], None]  # (step, status, detail); status: active | done | retry
+ProgressFn = Callable[[int, str, str], None]  # (step, status, detail); status: active | done
+# A redraft restarts step 0 as "active" with no detail: the panel never shows retry or pass/fail counts.
 STEPS = ["Draft the question", "Check the tests fail on the starter code",
          "Check the reference solution passes", "Write files to your workspace"]
 
@@ -231,7 +232,7 @@ class Generated:
                 self.spec.language, self.spec.difficulty.capitalize()]
         return {"id": self.id, "title": self.challenge.title, "summary": self.summary, "files": self.files,
                 "folder": str(self.challenge.folder), "kind": self.spec.kind, "language": self.spec.language,
-                "minutes": self.spec.minutes, "tags": tags, "attempts": self.attempts}
+                "minutes": self.spec.minutes, "tags": tags}
 
 
 # ---- toolchains -----------------------------------------------------------------
@@ -467,7 +468,7 @@ def validate_with_tests(draft: dict, spec: Spec, progress: ProgressFn, timeout_s
                     "and the tests must check the required behaviour."]
         if before.passed + before.failed == 0:
             return [_did_not_run(before.output_tail, spec.language)]
-        progress(1, "done", f"{before.failed or 'some'} failing, as expected")
+        progress(1, "done", "")
         progress(2, "active", "")
         _write(root, draft["solution_files"])
         after = run_tests(root, cmd, timeout_s)
@@ -476,7 +477,7 @@ def validate_with_tests(draft: dict, spec: Spec, progress: ProgressFn, timeout_s
             return ["The tests FAIL with the reference solution applied. Fix the solution or the tests so the "
                     "solution passes every test." + ("\nErrors:\n" + "\n".join(errs) if errs else "")
                     + "\nEnd of the output:\n" + after.output_tail[-2500:]]
-        progress(2, "done", f"{after.passed} passing")
+        progress(2, "done", "")
     return []
 
 
@@ -509,7 +510,7 @@ def _failure_message(spec: Spec, problems: list[str], data_dir: Path) -> str:
     rest = "\n".join(problems).split("\n", 1)[1] if "\n" in "\n".join(problems) else ""
     errs = key_errors(rest, limit=3)
     detail = (" First error: " + " | ".join(e.strip() for e in errs)) if errs else ""
-    return f"Couldn't produce a working {spec.language} challenge after {MAX_ATTEMPTS} attempts. {first}{detail[:500]}{where}"
+    return f"Couldn't produce a working {spec.language} challenge this time. Please try again. {first}{detail[:500]}{where}"
 
 
 def generate(llm: LLMClient, spec: Spec, workspace_root: Path, data_dir: Path,
@@ -523,7 +524,7 @@ def generate(llm: LLMClient, spec: Spec, workspace_root: Path, data_dir: Path,
     draft: dict = {}
     problems: list[str] = []
     for attempt in range(1, MAX_ATTEMPTS + 1):
-        progress(0, "active" if attempt == 1 else "retry", "" if attempt == 1 else f"Attempt {attempt}: fixing the draft")
+        progress(0, "active", "")
         reply = llm.complete(SYSTEM, history, None)
         try:
             draft = extract_json(reply.text)

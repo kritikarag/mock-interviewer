@@ -72,7 +72,7 @@ def grade(llm: LLMClient, evidence: dict, rubric: dict[str, str], max_attempts: 
         last_problem = "; ".join(errors)
         history += [AssistantMsg(reply.text),
                     UserMsg(f"That output failed validation: {last_problem}. Return the corrected JSON object only.")]
-    raise GradingError(f"Grader output invalid after {max_attempts} attempts: {last_problem}")
+    raise GradingError(f"The scorecard came back in the wrong shape: {last_problem}")
 
 
 def to_markdown(card: dict, meta: dict) -> str:

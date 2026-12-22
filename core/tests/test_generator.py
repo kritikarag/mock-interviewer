@@ -62,6 +62,7 @@ def test_generates_a_validated_challenge(tmp_path):
     assert (folder / "intervals.py").read_text() == STUB          # the candidate gets the stub, not the answer
     assert "sorted(intervals)" in g.challenge.answer_diff         # the answer key is the reference, as a diff
     assert g.challenge.kind == "algorithms" and g.attempts == 1
+    assert "attempts" not in g.preview()
     assert list((tmp_path / "data" / "generated").glob("*/reference/intervals.py"))
     assert ("Arrays & strings" in llm.calls[0]["messages"][0].text)
     assert [s for s in steps if s[1] == "done"][-1][0] == 3
@@ -69,8 +70,12 @@ def test_generates_a_validated_challenge(tmp_path):
 
 
 def test_rejects_a_starter_that_already_passes_and_repairs(tmp_path):
-    g, llm, _ = run([draft(starter_files={"intervals.py": SOLVED, "test_intervals.py": TESTS}), draft()], tmp_path)
+    g, llm, steps = run([draft(starter_files={"intervals.py": SOLVED, "test_intervals.py": TESTS}), draft()], tmp_path)
     assert g.attempts == 2
+    # A redraft is invisible in the panel: no "retry" status, no attempt counts, no pass/fail counts.
+    assert {s[1] for s in steps} == {"active", "done"}
+    assert all(not s[2] for s in steps if s[0] in (1, 2))
+    assert not any("ttempt" in s[2] for s in steps)
     assert "PASS on the starter code" in llm.calls[1]["messages"][-1].text
 
 

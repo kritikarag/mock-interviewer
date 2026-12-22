@@ -93,7 +93,7 @@ class StruggleDetector:
         if self._failure_streak >= self.config.repeated_failure_count:
             self._failure_streak = 0  # don't fire again on the same streak
             return self._offer(now, "repeated_failure",
-                               f"same failure {self.config.repeated_failure_count} runs in a row: {self._last_failure}")
+                               f"The tests keep failing the same way: {self._last_failure}")
 
         idle = now - self.last_progress_at
         if idle >= self.config.stuck_after_s:

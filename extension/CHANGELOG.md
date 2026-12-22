@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.6
+
+- Hidden grading tests, like on real interview platforms. Every new question comes with 4 to 6 extra tests you never see: other edge cases, boundaries and big inputs. They're checked before you get the question (they must pass on the reference solution) and kept out of your workspace. The preview and the interview show how many there are.
+- When you finish, they run on your final code and the scorecard shows "4 of 6 passed", with what each one checked. Open a failed one to see what your code returned. If your code no longer fits the starter's interface (say a renamed function), the scorecard says so. The grader uses them as the main evidence for correctness and testing, and failed ones feed **Practise this gap**.
+- Works in every language, on Windows, macOS and Linux. Code review rounds have no hidden tests.
+
 ## 0.2.5
 
 - The interviewer talks back: it reads its replies and hints aloud, and announces each new stage. It turns on by itself the first time you use the mic; the speaker button next to Pause turns it off and sets the speed and voice.

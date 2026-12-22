@@ -15,6 +15,8 @@ next request in readable form.
 | `verify.py RUNS_DIR` | Re-checks every generated question on its own: the tests fail on the starter and pass with the reference. |
 | `session.py OUT LANGUAGE KIND TOPIC` | A whole interview: generate, chat, notes, hint, stages, run tests, pause, resume, save and finish later, restart, grade, scorecard, "practise this gap". Writes `report.json`. |
 | `ui.js` | The real extension in real VS Code (code-server) in Chromium: every screen, button, command and shortcut. Needs `bridge-lm/` installed as an extension (it adds a "Bridge" language model that answers through the bridge folder). Set `OUT` and `WS`; start code-server with `BRIDGE=$OUT/bridge` and `HOME=$OUT/home`. |
+| `hidden_check.py` | Hidden grading tests on this machine's toolchains, every language, no model needed: real-model questions saved in `hidden_fixtures/` go through the generator's checks, then the end-of-interview run on solved, flawed and renamed candidate code. Runs on Windows, macOS and Linux in `.github/workflows/hidden-tests.yml`. |
+| `hidden_ui.js` | Hidden tests in real VS Code: the building step, the preview and interview counts, and the scorecard's hidden-test block after a real model grades. Setup as for `ui.js`, plus `FLAWED_FILE` and `FLAWED_PATH` (the candidate's code to write). |
 
 Results of the last full run are in the pull request that added this folder.
 

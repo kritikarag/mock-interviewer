@@ -31,7 +31,8 @@ class Challenge:
 
 def _git(repo: Path, *args: str) -> str | None:
     try:
-        r = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, timeout=20)
+        r = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, timeout=20,
+                           stdin=subprocess.DEVNULL)
         return r.stdout if r.returncode == 0 else None
     except (OSError, subprocess.TimeoutExpired):
         return None

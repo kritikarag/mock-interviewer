@@ -241,7 +241,8 @@ class Generated:
 
 def _node_version() -> tuple[int, int] | None:
     try:
-        out = subprocess.run(["node", "--version"], capture_output=True, text=True, timeout=10).stdout
+        out = subprocess.run(["node", "--version"], capture_output=True, text=True, timeout=10,
+                             stdin=subprocess.DEVNULL).stdout
     except (OSError, subprocess.TimeoutExpired):
         return None
     m = re.match(r"v(\d+)\.(\d+)", out.strip())

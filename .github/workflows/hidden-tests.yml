@@ -44,11 +44,7 @@ jobs:
         shell: bash
         run: |
           python -m pip install -q pytest pytest-timeout
-          # test_rpc.py drives the RPC server over pipes and hangs on Windows runners.
-          # It predates hidden tests and never ran on Windows before; tracked separately.
-          extra=""
-          if [ "$RUNNER_OS" = "Windows" ]; then extra="--deselect tests/test_rpc.py::test_rpc_round_trip_with_llm_bridge"; fi
-          python -m pytest -v --timeout 300 $extra
+          python -m pytest -v --timeout 300
       - name: Hidden tests in every language
         if: ${{ !cancelled() }}
         timeout-minutes: 40

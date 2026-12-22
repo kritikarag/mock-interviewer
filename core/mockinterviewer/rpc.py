@@ -27,6 +27,7 @@ from typing import Any, Callable
 
 from .content.bughunt import list_challenges, load_challenge
 from .content.generator import Generated, Spec, available_languages, generate
+from .formats.catalog import catalog
 from .llm.base import AssistantMsg, Completion, Msg, ToolCall, ToolResultsMsg, ToolSpec, UserMsg
 from .saved import discard as discard_saved, restore, summary as saved_summary
 from .session import DATA_DIR, Session
@@ -141,7 +142,8 @@ def main() -> None:
 
     def gen(p: dict) -> dict:
         spec = Spec(
-            kind=p.get("kind", "coding"), language=p.get("language", "Python"),
+            kind=p.get("kind", "coding"), language=p.get("language") or "Python",
+            round=p.get("round") or "", field_id=p.get("field") or "", role=(p.get("role") or "").strip()[:200],
             topics=list(p.get("topics") or []), custom_topic=(p.get("customTopic") or "").strip()[:200],
             difficulty=p.get("difficulty", "medium"), minutes=int(p.get("minutes", 45)),
             focus=(p.get("focus") or "")[:500], gaps=top_gaps(), avoid_titles=list(p.get("avoid") or [])[:10],
@@ -189,6 +191,7 @@ def main() -> None:
         return {"challenge": s.challenge.title, "folder": str(s.challenge.folder), "files": data["files"], "format": s.format.kind}
 
     peer.on("languages.list", lambda p: available_languages())
+    peer.on("catalog.get", lambda p: catalog())
     peer.on("saved.get", lambda p: saved_summary(DATA_DIR))
     peer.on("saved.discard", lambda p: discard_saved(DATA_DIR))
     peer.on("session.saveForLater", save_for_later)

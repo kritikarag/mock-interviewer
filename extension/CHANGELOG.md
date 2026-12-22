@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0
+
+- Every kind of interview, not just coding. The setup screen now starts with the interview type: software engineering, system design, machine learning / AI, data engineering, cybersecurity, data science, frontend, DevOps / SRE, behavioural, or any other role you describe in your own words. Each type offers its own rounds and topics.
+- New **Concepts deep dive** round for every field: the interviewer asks one question at a time and follows up on your answers, like a technical phone screen. No code. The questions, follow-ups and what a strong answer covers are written fresh for your field and level, and kept hidden from you.
+- New **Behavioural** round: three questions about real past work, with follow-ups until the interviewer knows what you did and what came of it.
+- New code rounds: **Secure code review** (cybersecurity), **ML coding** (implement an algorithm or metric from scratch) and **Pipeline coding** (data engineering). Frontend code rounds use JavaScript or TypeScript.
+- Rounds that need a new workspace (whiteboard system design, SQL, ML practical, incident investigation) are listed as Coming soon.
+
 ## 0.2.5
 
 - The interviewer talks back: it reads its replies and hints aloud, and announces each new stage. It turns on by itself the first time you use the mic; the speaker button next to Pause turns it off and sets the speed and voice.

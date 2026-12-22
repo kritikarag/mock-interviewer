@@ -11,9 +11,11 @@ next request in readable form.
 
 | Script | What it runs |
 | --- | --- |
-| `gen.py OUT LANGUAGE KIND TOPIC DIFFICULTY MINUTES` | Generates one question through the real Python core (JSON-RPC, like the extension does). |
+| `gen.py OUT LANGUAGE KIND TOPIC DIFFICULTY MINUTES [ROUND FIELD]` | Generates one question through the real Python core (JSON-RPC, like the extension does). |
 | `verify.py RUNS_DIR` | Re-checks every generated question on its own: the tests fail on the starter and pass with the reference. |
 | `session.py OUT LANGUAGE KIND TOPIC` | A whole interview: generate, chat, notes, hint, stages, run tests, pause, resume, save and finish later, restart, grade, scorecard, "practise this gap". Writes `report.json`. |
+| `conversation.py OUT ROUND FIELD TOPIC [ROLE]` | A whole conversation round (concepts deep dive or behavioural): catalog, question plan, chat, hint, pause, save and resume after a restart, grade, "practise this gap". Also checks the brief never leaks a question and the interviewer never reads out a model answer. `canned_conversation.py` is a scripted model for the same flow (used by CI on every OS). |
+| `ui_rounds.js` | The interview-type picker and conversation rounds in real VS Code: fields, rounds, Coming soon, language rules, an ML concepts round, a behavioural round for "any other role", and a secure code review. Same setup as `ui.js`. |
 | `ui.js` | The real extension in real VS Code (code-server) in Chromium: every screen, button, command and shortcut. Needs `bridge-lm/` installed as an extension (it adds a "Bridge" language model that answers through the bridge folder). Set `OUT` and `WS`; start code-server with `BRIDGE=$OUT/bridge` and `HOME=$OUT/home`. |
 
 Results of the last full run are in the pull request that added this folder.

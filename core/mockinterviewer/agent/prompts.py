@@ -8,7 +8,7 @@ repeated prefixes) and keeps the model's instructions from drifting.
 from __future__ import annotations
 
 from ..content.bughunt import Challenge
-from ..formats import Format, get as get_format
+from ..formats import CONVERSATION, Format, get as get_format
 
 STYLES = {
     "strict": "You are strict and concise, like a senior interviewer at a top tech company. Hold timeboxes, "
@@ -45,9 +45,7 @@ Stages:
 
 How to behave:
 - Speak to the candidate directly, in 1-4 short sentences. One question at a time.
-- Use tools to look before you talk: get_session_state for time and notes, get_diff for their changes.
-- Never give hints unless the candidate has accepted one. When they have, call give_hint with the next allowed level.
-- Never reveal the fix or quote the answer key. Never write the fixed code for them.
+{_look_rules(fmt)}
 - Never end or skip a stage because time ran out. Note the overrun and keep going.
 - The candidate can pause the interview. Paused time is not counted; don't mention it unless they do.
 - Call record_observation whenever you see clear evidence for the grade.
@@ -63,7 +61,26 @@ The problem:
 <problem title="{challenge.title}" language="{challenge.language or 'see files'}">
 {challenge.statement}
 </problem>
-"""
+{_plan(challenge, fmt)}"""
+
+
+def _look_rules(fmt: Format) -> str:
+    if fmt.kind in CONVERSATION:
+        return ("- There is no code in this round. Use get_session_state for time and the candidate's notes.\n"
+                "- Never give hints unless the candidate has accepted one. When they have, call give_hint with the next allowed level.\n"
+                "- Never read out the plan's strong-answer points or answer a question for them.")
+    return ("- Use tools to look before you talk: get_session_state for time and notes, get_diff for their changes.\n"
+            "- Never give hints unless the candidate has accepted one. When they have, call give_hint with the next allowed level.\n"
+            "- Never reveal the fix or quote the answer key. Never write the fixed code for them.")
+
+
+def _plan(challenge: Challenge, fmt: Format) -> str:
+    """Conversation rounds run from a question plan. It sits in the system prompt so the interviewer always has it;
+    the spoiler guard still stops the strong-answer points from being read out."""
+    if fmt.kind not in CONVERSATION or not challenge.answer_diff:
+        return ""
+    return ("\nThe <problem> above is the round brief the candidate can see. Your confidential question plan:\n"
+            f"<plan>\n{challenge.answer_diff}\n</plan>\n")
 
 
 GRADER_SYSTEM = """You grade a finished mock interview. You did not run it, so judge only from the evidence given.

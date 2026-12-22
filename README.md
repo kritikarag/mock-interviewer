@@ -12,14 +12,23 @@ Practice sites test whether your code passes. Real interviews also test how you 
 
 ## What you can practise
 
-| Challenge type | What you do | Stages |
-| --- | --- | --- |
-| **Practical coding** | Build a small, realistic feature against tests | Clarify, Plan, Implement, Test, Explain |
-| **Algorithms** | Solve a data structures problem, with complexity in focus | Clarify, Plan, Implement, Test, Explain |
-| **Debugging** | Find and fix a bug planted in a small codebase | Understand, Hypothesize, Fix, Explain |
-| **Code review** | Review a pull request and find the planted issues | Read, Find issues, Suggest, Wrap up |
+First pick an **interview type**: software engineering, system design, machine learning / AI, data engineering, cybersecurity, data science, frontend, DevOps / SRE, behavioural, or **any other role** described in your own words. Then pick a **round**:
 
-Choose up to three **topics** (arrays and strings, hash maps, graphs, dynamic programming, caching, concurrency, APIs and HTTP, SQL, async and queues, testing) or describe your own, then pick a **language** (Python, TypeScript, JavaScript, Go, Rust, Java, C++), **difficulty** and **length** (30, 45 or 60 minutes).
+| Round | What you do | Offered for |
+| --- | --- | --- |
+| **Practical coding** | Build a small, realistic feature against tests | Software engineering, frontend, any role |
+| **Algorithms** | Solve a data structures problem, with complexity in focus | Software engineering |
+| **Debugging** | Find and fix a bug planted in a small codebase | Software engineering, frontend |
+| **Code review** | Review a pull request and find the planted issues | Software engineering |
+| **Secure code review** | Find the security vulnerabilities planted in a pull request | Cybersecurity |
+| **ML coding** | Implement an ML algorithm or metric from scratch in Python | Machine learning / AI |
+| **Pipeline coding** | Clean, validate and aggregate messy records in Python | Data engineering |
+| **Concepts deep dive** | Answer questions one at a time, with follow-ups, like a phone screen. No code | Every field |
+| **Behavioural** | Tell real stories about your work (situation, task, action, result) | Every field |
+
+System design, ML system design, data modelling and threat modelling (on a built-in whiteboard), SQL, ML practical and incident investigation rounds are listed as **Coming soon**.
+
+Choose up to three **topics** from the ones for your field, or describe your own. Code rounds also ask for a **language** (Python, TypeScript, JavaScript, Go, Rust, Java, C++; some rounds fix it, for example ML coding is Python). Then pick the **difficulty** and **length** (30, 45 or 60 minutes).
 
 ## How it works
 
@@ -34,7 +43,7 @@ Choose up to three **topics** (arrays and strings, hash maps, graphs, dynamic pr
 
 1. Install the extension, and make sure you have Python 3.10+ and a language model in VS Code (see Requirements).
 2. Open the **Mock Interviewer** view in the activity bar, or run **Mock Interviewer: New interview** from the Command Palette.
-3. Choose your challenge type, topics, language, difficulty and length, and click **Generate question**.
+3. Choose the interview type and round, then topics, language (for code rounds), difficulty and length, and click **Generate question**.
 4. Check the preview and click **Start interview**. If a folder is open, the question is created in `mock-interviews/` inside it; otherwise in `~/.mock-interviewer/workspaces/`.
 5. Work as you would in a real interview. Click **Done: go to …** when you finish each stage, and **Finish and grade** at the end.
 

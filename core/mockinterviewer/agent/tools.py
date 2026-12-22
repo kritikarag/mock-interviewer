@@ -114,6 +114,8 @@ def build_tools(s: "Session") -> dict[str, Tool]:
                           "evidence": {"type": "string", "description": "What happened, concretely"}},
                        "required": ["dimension", "evidence"]}), record_observation),
     ]
+    if not s.test_command:  # code review and conversation rounds have nothing to run
+        tools = [t for t in tools if t.spec.name != "run_tests"]
     return {t.spec.name: t for t in tools}
 
 

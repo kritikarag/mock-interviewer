@@ -24,7 +24,7 @@ from .content.bughunt import Challenge
 from .engine.clock import SessionClock
 from .engine.hints import HintLadder
 from .engine.struggle import StruggleConfig, StruggleDetector
-from .formats import Format, get as get_format
+from .formats import CONVERSATION, Format, get as get_format
 from .guards import guard_spoilers
 from .llm.base import LLMClient
 from .workspace.sandbox import Sandbox
@@ -89,6 +89,7 @@ class Session:
             snap.update({
                 "challenge": self.challenge.title,
                 "format": self.format.kind,
+                "uses_tests": self.format.uses_tests and bool(self.test_command),
                 "hints_used": [h.level for h in self.hints.used],
                 "next_hint_level": self.hints.next_level,
                 "recent_test_runs": self.test_runs[-3:],
@@ -121,6 +122,12 @@ class Session:
     # ---- host actions -------------------------------------------------------
     def start(self) -> None:
         self.emit({"type": "state", "state": self.state(), "model": self.interviewer_label})
+        if self.format.kind in CONVERSATION:
+            self._agent_turn(
+                "The session has started. Greet the candidate in one line, say what kind of round this is and roughly "
+                "how long it takes, then open the first stage with its question. Keep it short and natural."
+            )
+            return
         self._agent_turn(
             "The session has started. Greet the candidate in one line, state the round and the first stage's "
             "goal and time budget, and ask them to think aloud in the notes box as they work."
@@ -184,6 +191,9 @@ class Session:
         if self.paused:
             self.resume()
         self.chat.append({"at_s": round(self.elapsed()), "who": "candidate", "text": text})
+        if self.format.kind in CONVERSATION:
+            with self._lock:  # in a conversation round, answering IS the work
+                self.detector.on_notes(self.now(), len(text))
         self._agent_turn(f"[{self._stamp()}] The candidate says: {text}")
 
     def accept_hint(self) -> None:
@@ -195,7 +205,8 @@ class Session:
         if level is None:
             self.emit({"type": "message", "text": "You've used every hint level. Talk me through where you are."})
             return
-        self._agent_turn(f"[{self._stamp()}] The candidate accepted a hint. Look at their diff and notes first, "
+        look = "the conversation and their notes" if self.format.kind in CONVERSATION else "their diff and notes"
+        self._agent_turn(f"[{self._stamp()}] The candidate accepted a hint. Look at {look} first, "
                          f"then call give_hint with level '{level}'. Keep it to that level.")
 
     def decline_offer(self) -> None:
@@ -213,6 +224,10 @@ class Session:
             self.emit({"type": "message", "text": "That was the last stage. End the session when you're ready to be graded."})
             return
         self.emit({"type": "state", "state": self.state()})
+        if self.format.kind in CONVERSATION:
+            self._agent_turn(f"[{self._stamp()}] The candidate chose to move from '{prev.name}' to '{nxt.name}'. If a "
+                             f"question was left unanswered, don't repeat it; open the new stage with its question.")
+            return
         self._agent_turn(f"[{self._stamp()}] The candidate finished '{prev.name}' and moved to '{nxt.name}'. "
                          f"Briefly react to how '{prev.name}' went (check notes and diff), then open the new stage.")
 

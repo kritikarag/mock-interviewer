@@ -1,0 +1,377 @@
+{
+ "workspaces": {
+  "code": {
+   "label": "Code + tests",
+   "note": "Starter files, tests and a terminal."
+  },
+  "conversation": {
+   "label": "Conversation",
+   "note": "Question by question, with follow-ups. No code: you talk or type, and can jot notes. The mic and talk-back work well here."
+  },
+  "board": {
+   "label": "Whiteboard",
+   "note": "A drawing board for your design."
+  },
+  "sql": {
+   "label": "Data (SQL)",
+   "note": "A generated database and a query file."
+  },
+  "notebook": {
+   "label": "Notebook",
+   "note": "A dataset, a script and a target score."
+  },
+  "investigation": {
+   "label": "Investigation",
+   "note": "Logs or code to inspect, and a findings list."
+  }
+ },
+ "rounds": {
+  "coding": {
+   "label": "Practical coding",
+   "desc": "Build a small feature with tests",
+   "kind": "coding",
+   "workspace": "code"
+  },
+  "algorithms": {
+   "label": "Algorithms",
+   "desc": "Data structures and problem solving",
+   "kind": "algorithms",
+   "workspace": "code"
+  },
+  "debugging": {
+   "label": "Debugging",
+   "desc": "Find and fix a planted bug",
+   "kind": "debugging",
+   "workspace": "code"
+  },
+  "review": {
+   "label": "Code review",
+   "desc": "Review a pull request diff",
+   "kind": "review",
+   "workspace": "code"
+  },
+  "secure_review": {
+   "label": "Secure code review",
+   "desc": "Find the vulnerabilities in a change",
+   "kind": "review",
+   "workspace": "code",
+   "brief": "Make it a security review: the diff adds or changes a feature that handles authentication, sessions, user input, files or data access, and the planted issues are security vulnerabilities of different severity (for example injection, broken authentication or session handling, missing access checks, unsafe deserialisation, secrets in code, weak hashing or randomness, path traversal, open redirects), plus at most one ordinary bug."
+  },
+  "ml_coding": {
+   "label": "ML coding",
+   "desc": "Implement an ML algorithm from scratch",
+   "kind": "coding",
+   "workspace": "code",
+   "languages": [
+    "Python"
+   ],
+   "brief": "Make it an ML coding task: implement a machine learning algorithm, metric or data step from scratch in plain Python using only the standard library (no NumPy, pandas or scikit-learn: they may not be installed). For example k-means, a decision stump, logistic regression trained with gradient descent, precision and recall at k, a stratified train/test split, or a tokeniser. Tests use small, hand-checkable data and compare floats with a tolerance (assertAlmostEqual)."
+  },
+  "pipeline": {
+   "label": "Pipeline coding",
+   "desc": "Clean, transform and load records",
+   "kind": "coding",
+   "workspace": "code",
+   "languages": [
+    "Python"
+   ],
+   "brief": "Make it a data pipeline task, the kind of code a data engineer writes: implement a step that parses, validates, cleans, de-duplicates, joins or aggregates records (for example JSON lines or CSV text passed in as strings by the tests). Standard library only. Cover bad rows, missing fields, duplicates and time zones as the topic suggests."
+  },
+  "concepts": {
+   "label": "Concepts deep dive",
+   "desc": "Rapid questions with follow-ups",
+   "kind": "concepts",
+   "workspace": "conversation"
+  },
+  "behavioral": {
+   "label": "Behavioural",
+   "desc": "Stories about your work (STAR)",
+   "kind": "behavioral",
+   "workspace": "conversation"
+  },
+  "system_design": {
+   "label": "System design",
+   "desc": "Design a large system on a whiteboard",
+   "workspace": "board",
+   "soon": true
+  },
+  "ood": {
+   "label": "Object-oriented design",
+   "desc": "Classes and relationships",
+   "workspace": "board",
+   "soon": true
+  },
+  "api_design": {
+   "label": "API design",
+   "desc": "Endpoints, data shapes and errors",
+   "workspace": "board",
+   "soon": true
+  },
+  "ml_design": {
+   "label": "ML system design",
+   "desc": "Data, model, serving, monitoring",
+   "workspace": "board",
+   "soon": true
+  },
+  "data_modelling": {
+   "label": "Data modelling",
+   "desc": "Tables and a warehouse schema",
+   "workspace": "board",
+   "soon": true
+  },
+  "threat_modelling": {
+   "label": "Threat modelling",
+   "desc": "Assets, attackers and defences",
+   "workspace": "board",
+   "soon": true
+  },
+  "frontend_design": {
+   "label": "Frontend system design",
+   "desc": "Components, state and data flow",
+   "workspace": "board",
+   "soon": true
+  },
+  "sql": {
+   "label": "SQL",
+   "desc": "Queries against a generated database",
+   "workspace": "sql",
+   "soon": true
+  },
+  "ml_practical": {
+   "label": "ML practical",
+   "desc": "Train and evaluate a model on data",
+   "workspace": "notebook",
+   "soon": true
+  },
+  "analytics_case": {
+   "label": "Analytics case",
+   "desc": "Answer a business question from data",
+   "workspace": "notebook",
+   "soon": true
+  },
+  "incident": {
+   "label": "Incident investigation",
+   "desc": "Read logs and find the root cause",
+   "workspace": "investigation",
+   "soon": true
+  },
+  "infra": {
+   "label": "Infrastructure task",
+   "desc": "Fix CI, Docker or config files",
+   "workspace": "code",
+   "soon": true
+  }
+ },
+ "fields": [
+  {
+   "id": "swe",
+   "name": "Software engineering",
+   "eg": "Coding, debugging, review",
+   "topics": [
+    "Arrays & strings",
+    "Hash maps",
+    "Graphs",
+    "Dynamic programming",
+    "Caching",
+    "Concurrency",
+    "APIs & HTTP",
+    "SQL & data",
+    "Async & queues",
+    "Testing"
+   ],
+   "rounds": [
+    "coding",
+    "algorithms",
+    "debugging",
+    "review",
+    "concepts",
+    "behavioral",
+    "system_design"
+   ]
+  },
+  {
+   "id": "system_design",
+   "name": "System design",
+   "eg": "Architecture and trade-offs",
+   "topics": [
+    "Feeds",
+    "Messaging",
+    "Storage",
+    "Payments",
+    "Search",
+    "Rate limiting",
+    "Caching",
+    "Consistency"
+   ],
+   "rounds": [
+    "concepts",
+    "system_design",
+    "ood",
+    "api_design"
+   ]
+  },
+  {
+   "id": "ml",
+   "name": "Machine learning / AI",
+   "eg": "Models, data, LLMs",
+   "topics": [
+    "Classification",
+    "Recommenders",
+    "NLP and LLMs",
+    "Evaluation",
+    "Feature engineering",
+    "Deep learning",
+    "MLOps",
+    "Statistics"
+   ],
+   "rounds": [
+    "concepts",
+    "ml_coding",
+    "behavioral",
+    "ml_practical",
+    "ml_design"
+   ]
+  },
+  {
+   "id": "data_eng",
+   "name": "Data engineering",
+   "eg": "Pipelines, SQL, modelling",
+   "topics": [
+    "Joins and windows",
+    "ETL",
+    "Streaming",
+    "Data quality",
+    "Warehousing",
+    "Spark",
+    "Orchestration",
+    "File formats"
+   ],
+   "rounds": [
+    "concepts",
+    "pipeline",
+    "behavioral",
+    "sql",
+    "data_modelling"
+   ]
+  },
+  {
+   "id": "security",
+   "name": "Cybersecurity",
+   "eg": "Vulnerabilities, threats",
+   "topics": [
+    "Web (OWASP)",
+    "Auth and sessions",
+    "Cryptography",
+    "Network",
+    "Cloud",
+    "Forensics",
+    "Malware",
+    "Incident response"
+   ],
+   "rounds": [
+    "concepts",
+    "secure_review",
+    "behavioral",
+    "incident",
+    "threat_modelling"
+   ]
+  },
+  {
+   "id": "data_science",
+   "name": "Data science",
+   "eg": "Stats, experiments, analysis",
+   "topics": [
+    "A/B testing",
+    "Statistics",
+    "Metrics",
+    "Regression",
+    "Forecasting",
+    "Experiment design",
+    "Causal inference"
+   ],
+   "rounds": [
+    "concepts",
+    "behavioral",
+    "sql",
+    "analytics_case",
+    "ml_practical"
+   ]
+  },
+  {
+   "id": "frontend",
+   "name": "Frontend",
+   "eg": "UI code, browsers, React",
+   "languages": [
+    "JavaScript",
+    "TypeScript"
+   ],
+   "topics": [
+    "React",
+    "Accessibility",
+    "Performance",
+    "State management",
+    "CSS layout",
+    "Browser APIs",
+    "Testing"
+   ],
+   "rounds": [
+    "coding",
+    "debugging",
+    "concepts",
+    "behavioral",
+    "frontend_design"
+   ]
+  },
+  {
+   "id": "devops",
+   "name": "DevOps / SRE",
+   "eg": "Infra, reliability, Linux",
+   "topics": [
+    "Kubernetes",
+    "CI/CD",
+    "Observability",
+    "Linux",
+    "Networking",
+    "Terraform",
+    "Incident response",
+    "Cloud"
+   ],
+   "rounds": [
+    "concepts",
+    "behavioral",
+    "incident",
+    "infra",
+    "system_design"
+   ]
+  },
+  {
+   "id": "behavioural",
+   "name": "Behavioural",
+   "eg": "Stories about your work",
+   "topics": [
+    "Leadership",
+    "Conflict",
+    "Failure",
+    "Ambiguity",
+    "Impact",
+    "Teamwork",
+    "Ownership"
+   ],
+   "rounds": [
+    "behavioral"
+   ]
+  },
+  {
+   "id": "other",
+   "name": "Any other role",
+   "eg": "Describe it in your words",
+   "topics": [],
+   "rounds": [
+    "concepts",
+    "behavioral",
+    "coding",
+    "system_design"
+   ]
+  }
+ ]
+}

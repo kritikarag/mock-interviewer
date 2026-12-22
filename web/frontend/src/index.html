@@ -104,8 +104,6 @@
   <div class="tags" id="pvTags"></div>
   <div class="panel md" id="pvProblem"></div>
   <div class="checked" id="pvCheck"></div>
-  <div class="hiddenbox" id="pvHidden" hidden><svg class="lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><div><b id="pvHiddenCount"></b>
-    <div class="sub">They run when you finish and count toward your score. You'll see what each one checked on the scorecard.</div></div></div>
   <div class="row"><button class="btn" id="regen" type="button">Regenerate</button><button class="btn" id="back" type="button">Change settings</button>
     <span class="grow"></span><button class="btn pri" id="start" type="button">Start interview</button></div>
 </section>
@@ -148,7 +146,6 @@
           <span class="grow"></span>
           <button class="btn pri sm" id="next" type="button">Next stage</button>
         </div>
-        <div class="hiddennote" id="hiddenNote" hidden title="Hidden tests aren't in your files. They run on your code when you finish and count toward your score."><svg class="lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span id="hiddenNoteText"></span></div>
         <div class="row"><button class="linkbtn" id="pauseLink" type="button">Pause</button><button class="linkbtn" id="endLink" type="button">End early and grade</button><span class="grow"></span><span class="sub">Ctrl+Alt+P pauses</span></div>
       </div>
     </section>
@@ -167,7 +164,6 @@
 <section id="score" class="screen medium" aria-label="Scorecard">
   <div class="row nowrap gap18"><div class="overall" id="scOverall"></div>
     <div><h1 id="scVerdict"></h1><div class="sub" id="scMeta"></div></div></div>
-  <div class="panel schidden" id="scHidden" aria-label="Hidden tests" hidden></div>
   <div class="panel stack gap16" id="scDims"></div>
   <div class="focus"><b>Next focus</b><div id="scFocus"></div></div>
   <div class="row"><button class="btn pri big grow" id="practise" type="button">Practise this gap: new question</button><button class="btn" id="newSetup" type="button">New setup</button><button class="btn" id="download" type="button">Download report</button></div>

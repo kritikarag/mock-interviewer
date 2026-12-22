@@ -160,7 +160,6 @@ def test_whole_interview(client):
 
         card = s.call("end")
         assert card["overall"] == 3 and card["verdict"] == "Lean hire"
-        assert card["hidden_tests"]["passed"] == 4 and card["hidden_tests"]["total"] == 4
         sc = s.wait_event("scorecard")
         assert "path" not in sc
         report = s.call("report")

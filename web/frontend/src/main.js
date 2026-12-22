@@ -30,8 +30,7 @@ const STAGES = {
   debugging: [['Understand and reproduce', 5], ['Hypothesize', 5], ['Fix', 15], ['Verify and explain', 5]],
   review: [['Read', 8], ['Find issues', 20], ['Suggest', 12], ['Wrap up', 5]],
 };
-const STEP_NAMES = ['Draft the question', 'Check the tests fail on the starter code', 'Check the reference answer passes', 'Check the hidden tests', 'Set up your files'];
-const LOCK_SVG = '<svg class="lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+const STEP_NAMES = ['Draft the question', 'Check the tests fail on the starter code', 'Check the reference answer passes', 'Set up your files'];
 const typeLabel = (k) => (TYPES.find((t) => t[0] === k) || [, k])[1];
 
 // ---- state ----------------------------------------------------------------------
@@ -208,8 +207,6 @@ function showPreview(pv) {
   $('pvProblem').innerHTML = md(pv.problem || pv.summary);
   $('pvCheck').textContent = pv.kind === 'review' ? 'The planted issues are kept from you; the interviewer and grader use them.'
     : 'Checked before you see it: the tests fail on the starter code and pass on a hidden reference answer.';
-  $('pvHidden').hidden = !pv.hiddenTests;
-  $('pvHiddenCount').textContent = pv.hiddenTests + ' hidden tests';
   $('start').disabled = false;
   show('preview');
 }
@@ -408,26 +405,9 @@ function renderScore(card) {
     '<div class="dim"><div class="head"><b>' + esc(cap(k.replace(/_/g, ' '))) + '</b><span>' + esc(v.score) + ' / 4</span></div>' +
     '<div class="track"><div class="fill' + (v.score < 3 ? ' low' : '') + '" style="width:' + (Number(v.score) * 25) + '%"></div></div>' +
     '<div class="ev">' + esc(v.evidence || '') + '</div></div>').join('');
-  renderHidden(card.hidden_tests);
   $('scFocus').textContent = card.next_focus || '';
   $('practise').style.display = card.next_focus ? '' : 'none';
   show('score');
-}
-function renderHidden(h) {
-  const box = $('scHidden');
-  if (!h || !h.total) { box.hidden = true; box.innerHTML = ''; return; }
-  const badge = $('testsBadge').textContent, visible = badge.includes('/') ? 'Visible tests: ' + badge + ' at your last run. ' : '';
-  box.innerHTML = '<div class="row nowrap">' + LOCK_SVG + '<b>Hidden tests</b><span class="grow"></span><b>' + h.passed + ' of ' + h.total + ' passed</b></div>' +
-    '<div class="segs">' + h.results.map((r) => '<div class="seg1' + (r.ok ? '' : ' bad') + '"></div>').join('') + '</div>' +
-    '<p class="sub">' + esc(visible) + (h.results.some((r) => r.detail) ? 'Open a failed test to see what went wrong.' : '') + '</p>' +
-    (h.note ? '<p class="sub" style="color:#8a5f00">' + esc(h.note) + '</p>' : '') +
-    h.results.map((r) => {
-      const mark = r.ok ? '<span class="res ok" aria-label="passed">✓</span>' : '<span class="res bad" aria-label="failed">✕</span>';
-      const head = mark + '<span class="grow">' + esc(r.what) + '</span>';
-      return r.detail ? '<details><summary>' + head + '<span class="sub small">Show</span></summary><pre>' + esc(r.detail) + '</pre></details>'
-                      : '<details><summary tabindex="-1" style="cursor:default">' + head + '</summary></details>';
-    }).join('');
-  box.hidden = false;
 }
 $('practise').onclick = () => generate({ focus: lastCard && lastCard.next_focus, avoid: interview ? [interview.title] : [] });
 $('newSetup').onclick = () => show('setup');
@@ -442,13 +422,11 @@ $('download').onclick = async () => {
 // ---- events from the server -----------------------------------------------------------
 function onEvent(ev) {
   switch (ev.type) {
-    case 'gen': { const st = { ...stepState }; if (ev.step === 0 && ev.status === 'active') { for (let k = 1; k < STEP_NAMES.length; k++) delete st[k]; }
+    case 'gen': { const st = { ...stepState }; if (ev.step === 0 && ev.status === 'active') { for (let k = 1; k < 4; k++) delete st[k]; }
       st[ev.step] = { status: ev.status, detail: ev.detail }; renderSteps(st); break; }
     case 'preview': if (currentScreen === 'generating') showPreview(ev.preview); break;
     case 'usage': renderUsage(ev.usage); break;
-    case 'state': state = ev.state; receivedAt = Date.now(); setPaused(!!state.paused);
-      $('hiddenNote').hidden = !state.hidden_tests; $('hiddenNoteText').textContent = '+ ' + state.hidden_tests + ' hidden tests run when you finish';
-      render(); break;
+    case 'state': state = ev.state; receivedAt = Date.now(); setPaused(!!state.paused); render(); break;
     case 'message': addMsg('', 'Interviewer', ev.text); break;
     case 'hint': addMsg('hint', 'Hint · ' + ev.level, ev.text); break;
     case 'tests':

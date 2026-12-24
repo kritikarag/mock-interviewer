@@ -82,7 +82,6 @@ export function panelHtml(): string {
   .card span { display: block; font-size: 11.5px; color: var(--muted); margin-top: 2px; line-height: 1.35; }
   .card.sel { border: 2px solid var(--accent); padding: 7px 9px; background: var(--tint); }
   .card:disabled { opacity: .5; cursor: not-allowed; }
-  .card .soon { display: inline-block; font-size: 10px; margin-top: 4px; padding: 0 6px; border-radius: 8px; border: 1px solid var(--border); color: var(--muted); }
   .wsnote { font-size: 12px; line-height: 1.45; padding: 7px 9px; border-radius: 6px; background: var(--tint); margin-top: 8px; }
   .wsnote b { color: var(--accent); } body.vscode-dark .wsnote b, body.vscode-high-contrast .wsnote b { color: #b9a2ff; }
   .chips { display: flex; flex-wrap: wrap; gap: 5px; }
@@ -364,9 +363,9 @@ export function panelHtml(): string {
     chips($('fields'), CAT.fields.map(x => ({ id: x.id, html: '<b>' + esc(x.name) + '</b><span>' + esc(x.eg) + '</span>' })),
       it => it.id === setup.field, it => { if (setup.field !== it.id) { setup.field = it.id; setup.topics = []; } }, 'card');
     $('roleWrap').style.display = f.id === 'other' ? '' : 'none';
-    chips($('rounds'), f.rounds.map(id => { const r = roundOf(id);
-      return { id, disabled: !!r.soon, reason: r.soon ? 'Coming soon: needs the ' + CAT.workspaces[r.workspace].label.toLowerCase() + ', which is being built' : '',
-               html: '<b>' + esc(r.label) + '</b><span>' + esc(r.desc) + '</span>' + (r.soon ? '<span class="soon">Coming soon</span>' : '') }; }),
+    // Rounds marked "soon" in the catalog aren't built yet, so they aren't shown at all.
+    chips($('rounds'), pickable.map(id => { const r = roundOf(id);
+      return { id, html: '<b>' + esc(r.label) + '</b><span>' + esc(r.desc) + '</span>' }; }),
       it => it.id === setup.round, it => setup.round = it.id, 'card');
     const r = roundOf(setup.round), ws = CAT.workspaces[r.workspace];
     $('wsNote').innerHTML = "<b>You'll work in:</b> " + esc(ws.label) + '. ' + esc(ws.note);

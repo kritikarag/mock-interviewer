@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1
+
+- The setup screen shows only rounds you can take now. Rounds that weren't built yet (system design, SQL, notebooks, incident investigation and others) no longer appear as "Coming soon".
+
 ## 0.5.0
 
 - Voice first. A new setup choice, **How you'll answer**, is set to **Talk** by default. The interviewer reads each question aloud, the mic opens when it finishes, and your answer sends by itself when you pause. A short countdown shows first, with **Wait, I'm not done** and **Send now**. Choose **Type** to read and type as before; the mic still works any time.

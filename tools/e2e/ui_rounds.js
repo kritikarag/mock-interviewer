@@ -61,7 +61,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await w.locator('#fields button', { hasText: 'Machine learning' }).click(); await sleep(400);
     const rounds = await w.locator('#rounds button').evaluateAll((els) => els.map((e) => ({ t: e.innerText.replace(/\s+/g, ' '), d: e.disabled })));
     check('ML offers concepts, ML coding and behavioural rounds', ['Concepts deep dive', 'ML coding', 'Behavioural'].every((n) => rounds.some((r) => r.t.includes(n) && !r.d)), JSON.stringify(rounds));
-    check('rounds that need an unbuilt workspace show "Coming soon" and cannot be picked', rounds.some((r) => /ML system design/.test(r.t) && /Coming soon/.test(r.t) && r.d), JSON.stringify(rounds));
+    check('rounds that aren\'t built yet are not shown', !rounds.some((r) => /ML system design|ML practical|Coming soon/.test(r.t) || r.d), JSON.stringify(rounds));
     await w.locator('#rounds button', { hasText: 'Concepts deep dive' }).click(); await sleep(300);
     check('a conversation round hides the language picker', !(await vis('#langWrap')));
     check('the workspace note says it is a conversation', /Conversation/.test(await txt('#wsNote')), await txt('#wsNote'));

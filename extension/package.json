@@ -2,7 +2,7 @@
   "name": "mock-interviewer",
   "displayName": "Mock Interviewer: AI Interview Practice",
   "description": "Practise any technical interview in VS Code: coding, debugging, code review, ML, data engineering, cybersecurity, concepts and behavioural rounds. An AI interviewer writes a fresh, checked question, runs a timed interview you can pause, gives hints when you're stuck, and grades you with evidence.",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "publisher": "kritikarag",
   "license": "MIT",
   "icon": "images/icon.png",

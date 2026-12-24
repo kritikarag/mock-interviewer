@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.4.0
+## 0.5.0
 
 - Voice first. A new setup choice, **How you'll answer**, is set to **Talk** by default. The interviewer reads each question aloud, the mic opens when it finishes, and your answer sends by itself when you pause. A short countdown shows first, with **Wait, I'm not done** and **Send now**. Choose **Type** to read and type as before; the mic still works any time.
 - Talk mode applies to that interview only and doesn't change your saved voice settings. The pause length is a setting (Mock Interviewer > Voice: Send After Pause, 3 seconds by default; 0 sends only when you click the mic).

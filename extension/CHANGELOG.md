@@ -3,6 +3,7 @@
 ## 0.5.1
 
 - The setup screen shows only rounds you can take now. Rounds that weren't built yet (system design, SQL, notebooks, incident investigation and others) no longer appear as "Coming soon".
+- Fixed: on the project scorecard, the tick beside a claim that matched your code was invisible.
 
 ## 0.5.0
 

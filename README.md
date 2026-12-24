@@ -6,7 +6,7 @@
 
 ![Choosing a round, answering by voice, the project summary, and two scorecards](extension/images/features.png)
 
-> **Which version has what:** this page describes version 0.5, the code in this repository. As of 24 December 2026 the Marketplace still has 0.2.4, so features marked **New** aren't in the Marketplace version yet. To try them now, [build the extension from source](#development).
+> **Which version has what:** this page describes version 0.5.1, the code in this repository. As of 24 December 2026 the Marketplace still has 0.2.4, so features marked **New** aren't in the Marketplace version yet. To try them now, [build the extension from source](#development).
 
 ## What you get
 

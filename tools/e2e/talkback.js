@@ -88,6 +88,8 @@ const FAKE_SYNTH = () => {
     await page.keyboard.press('F1'); await sleep(600); await page.keyboard.type('Mock Interviewer: New interview'); await sleep(800); await page.keyboard.press('Enter');
     const w = await W(); await sleep(2500);
     if (await w.locator('#savedCard').isVisible()) { await w.locator('#discardSaved').click(); await sleep(1500); }
+    // This test covers the talk-back settings themselves, so it answers by typing (Talk mode turns voice on by itself).
+    await w.locator('#answers .card', { hasText: 'Type' }).click();
     await w.locator('#langs .chip', { hasText: /^Python$/ }).click().catch(() => {});
     await w.locator('#diffs button', { hasText: 'Easy' }).click();
     await w.locator('#durs button', { hasText: '30' }).click();

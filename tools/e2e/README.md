@@ -22,4 +22,6 @@ next request in readable form.
 
 Results of the last full run are in the pull request that added this folder.
 
+`voice_first.js` checks Talk mode ("How you'll answer") in real VS Code: the interviewer talks from the first question, the VS Code Speech check and install button, the mic opening after each question, sending after a pause with a countdown, "Wait, I'm not done", Skip, Repeat, and pausing. Set `ROUND` and `FIELD` (for example `Concepts deep dive` and `Machine learning`) to run it on a conversation round with a real model. Same setup as `talkback.js`.
+
 `voice.js` checks the mic button the same way, with `canned_model.py` answering (it tests the plumbing, not the model). It types into the "Speak here" editor in place of real speech, because a browser test has no microphone.

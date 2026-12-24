@@ -113,6 +113,13 @@
           ],
           "default": "strict"
         },
+        "mockInterviewer.voice.sendAfterPause": {
+          "type": "number",
+          "default": 3,
+          "minimum": 0,
+          "maximum": 10,
+          "markdownDescription": "In Talk mode, send your answer after this many seconds of quiet. A countdown shows first, with a \"Wait, I'm not done\" button. 0 = only send when you click the mic."
+        },
         "mockInterviewer.talkBack.enabled": {
           "type": "boolean",
           "default": false,

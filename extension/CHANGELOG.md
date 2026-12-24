@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Voice first. A new setup choice, **How you'll answer**, is set to **Talk** by default. The interviewer reads each question aloud, the mic opens when it finishes, and your answer sends by itself when you pause. A short countdown shows first, with **Wait, I'm not done** and **Send now**. Choose **Type** to read and type as before; the mic still works any time.
+- Talk mode applies to that interview only and doesn't change your saved voice settings. The pause length is a setting (Mock Interviewer > Voice: Send After Pause, 3 seconds by default; 0 sends only when you click the mic).
+- While the interviewer talks: **Skip** stops it and lets you answer, and **Repeat** says the question again from the start.
+- Listening uses the free **VS Code Speech** extension, which runs on your computer. If it isn't installed, Talk mode offers to install it with one click, or to type instead.
+- The "Speak here" editor is now plain text, so VS Code no longer opens a Markdown preview beside it.
+
 ## 0.3.0
 
 - Every kind of interview, not just coding. The setup screen now starts with the interview type: software engineering, system design, machine learning / AI, data engineering, cybersecurity, data science, frontend, DevOps / SRE, behavioural, or any other role you describe in your own words. Each type offers its own rounds and topics.

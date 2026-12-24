@@ -18,6 +18,27 @@ let view: vscode.WebviewView | undefined;
 let ticker: NodeJS.Timeout | undefined;
 let active: { folder: string; files: string[] } | undefined;
 let paused = false;
+
+// Listening (dictation) comes from the free VS Code Speech extension. Talk mode checks for it at the start.
+const SPEECH_ID = 'ms-vscode.vscode-speech';
+const speechReady = () => !!vscode.extensions.getExtension(SPEECH_ID);
+const sendAfterPause = () => {
+  const n = Number(vscode.workspace.getConfiguration('mockInterviewer.voice').get('sendAfterPause', 3));
+  return Number.isFinite(n) ? Math.min(10, Math.max(0, n)) : 3;
+};
+async function installSpeech(post: (m: object) => unknown) {
+  post({ type: 'speechStatus', ok: false, installing: true });
+  try {
+    await vscode.commands.executeCommand('workbench.extensions.installExtension', SPEECH_ID);
+  } catch (e: any) {
+    post({ type: 'speechStatus', ok: false, failed: String(e?.message ?? e) });
+    return;
+  }
+  // The extension list catches up a moment after the install finishes.
+  for (let i = 0; i < 20 && !speechReady(); i++) await new Promise((r) => setTimeout(r, 500));
+  post(speechReady() ? { type: 'speechStatus', ok: true, justInstalled: true }
+    : { type: 'speechStatus', ok: false, failed: 'it may need VS Code to reload' });
+}
 const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
 
 export function activate(ctx: vscode.ExtensionContext) {
@@ -33,11 +54,11 @@ export function activate(ctx: vscode.ExtensionContext) {
   const postTalkBack = async (justEnabled = false) => {
     const available = await systemVoice.available();
     if (available && systemVoices === undefined) systemVoices = await systemVoice.voices();
-    post({ type: 'talkBack', settings: readSettings(), justEnabled,
+    post({ type: 'talkBack', settings: readSettings(), justEnabled, sendAfterPause: sendAfterPause(),
       system: { available, voices: systemVoices ?? [], hint: available ? '' : SystemVoice.installHint() } });
   };
   ctx.subscriptions.push(vscode.workspace.onDidChangeConfiguration((e) => {
-    if (e.affectsConfiguration('mockInterviewer.talkBack')) void postTalkBack();
+    if (e.affectsConfiguration('mockInterviewer.talkBack') || e.affectsConfiguration('mockInterviewer.voice')) void postTalkBack();
   }));
 
   // Starts the Python core on first use. Throws (after telling the user) if no usable Python exists.
@@ -93,6 +114,7 @@ export function activate(ctx: vscode.ExtensionContext) {
     const cfg = vscode.workspace.getConfiguration('mockInterviewer');
     active = { folder: m.preview.folder, files: filesToOpen(m.preview?.files ?? []) };
     post({ type: 'reset', title: m.preview.title });
+    if (m.answer === 'talk') post({ type: 'speechStatus', ok: speechReady() });
     paused = false;
     setContext(true, false);
     await showChallengeFiles();
@@ -125,13 +147,14 @@ export function activate(ctx: vscode.ExtensionContext) {
     vscode.window.showInformationMessage('Interview saved. Resume it from the Mock Interviewer panel whenever you like.');
   };
 
-  const resumeSaved = async () => {
+  const resumeSaved = async (answer?: string) => {
     const saved: any = await call('saved.get');
     if (!saved) { post({ type: 'saved', summary: null }); return; }
     active = { folder: saved.folder, files: filesToOpen(saved.files) };
     paused = true;  // it comes back paused; the files open when you press Resume
     setContext(true, true);
     post({ type: 'reset', title: saved.title });
+    if (answer === 'talk') post({ type: 'speechStatus', ok: speechReady() });
     const res = await call('session.resumeSaved');
     if (!res) { endLocalSession(); post({ type: 'showSetup' }); return; }
     post({ type: 'saved', summary: null });
@@ -168,7 +191,8 @@ export function activate(ctx: vscode.ExtensionContext) {
               return;
             }
             case 'saveForLater': return saveForLater();
-            case 'resumeSaved': return resumeSaved();
+            case 'resumeSaved': return resumeSaved(m.answer);
+            case 'installSpeech': return installSpeech(post);
             case 'discardSaved': await call('saved.discard'); post({ type: 'saved', summary: null }); return;
             case 'generate': return generate(m.spec);
             case 'startInterview':
@@ -178,7 +202,8 @@ export function activate(ctx: vscode.ExtensionContext) {
             case 'resume': return call('session.resume');
             case 'voiceStart':
               // The first time someone uses the mic, the interviewer starts answering out loud too.
-              if (await enableOnFirstMic(ctx.globalState)) await postTalkBack(true);
+              // (Not in Talk mode, which already talks for this interview without changing the settings.)
+              if (!m.talkSession && await enableOnFirstMic(ctx.globalState)) await postTalkBack(true);
               return voice.start(m.mode === 'think' ? 'think' : 'say');
             case 'ttsCaps': panelCaps = { panelVoices: m.panelVoices ?? [], broken: !!m.broken }; return;
             case 'ttsSpeak': {
@@ -192,6 +217,7 @@ export function activate(ctx: vscode.ExtensionContext) {
               if (['enabled', 'handsFree', 'rate', 'voice'].includes(m.key)) await writeSetting(m.key, m.value);
               return;
             case 'voiceStop': return voice.stop(true);
+            case 'voiceRefocus': return voice.refocus();
             case 'message': return call('session.message', { text: m.text });
             case 'notes': return call('session.notes', { text: m.text });
             case 'acceptHint': status.backgroundColor = undefined; return call('session.acceptHint');

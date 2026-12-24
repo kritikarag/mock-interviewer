@@ -60,7 +60,13 @@ export function panelHtml(): string {
   #speaking { display: none; align-items: center; gap: 8px; padding: 5px 6px 5px 10px; border-radius: 6px; background: var(--tint); border: 1px solid var(--tint-border); font-size: 12px; }
   #speaking.on { display: flex; }
   #tbNotice { display: none; font-size: 11.5px; padding: 6px 9px; border-radius: 6px; border: 1px solid var(--tint-border); }
-  @media (prefers-reduced-motion: reduce) { .wv i, #mic.rec { animation: none; } }
+  #pauseSend { display: none; align-items: center; gap: 8px; padding: 5px 6px 5px 8px; border-radius: 6px; font-size: 12px;
+    border: 1px solid var(--tint-border); background: var(--tint); }
+  #pauseSend.on { display: flex; flex-wrap: wrap; } #pauseSend .acts { display: flex; gap: 6px; margin-left: auto; }
+  #pauseSend svg { flex: none; } #pauseSend .ring { transition: stroke-dashoffset .1s linear; }
+  #pauseSend .n { font: 700 10px var(--vscode-font-family); fill: currentColor; }
+  #speechCard { display: none; } #speechCard.on { display: block; }
+  @media (prefers-reduced-motion: reduce) { .wv i, #mic.rec { animation: none; } #pauseSend .ring { transition: none; } }
   .link { background: none; border: none; padding: 0; color: var(--muted); text-decoration: underline; font-size: 12px; }
   .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
   .card { text-align: left; padding: 8px 10px; border: 1px solid var(--border); background: transparent; color: inherit; }
@@ -167,6 +173,7 @@ export function panelHtml(): string {
   <div id="langWrap"><h2>Language</h2><div class="chips" id="langs"><span class="muted">Checking what's installed...</span></div><p class="sub" id="langNote" style="display:none"></p></div>
   <div class="grid2" style="gap:12px"><div><h2>Difficulty</h2><div class="seg" id="diffs"></div></div><div><h2>Length</h2><div class="seg" id="durs"></div></div></div>
   <div><h2>Interviewer</h2><div class="seg" id="styles"></div></div>
+  <div><h2>How you'll answer</h2><div class="grid2" id="answers"></div></div>
   <button class="primary" id="generate">Generate question</button>
   <p class="sub" id="summary" style="text-align:center;margin-top:-6px"></p>
 </section>
@@ -216,7 +223,12 @@ export function panelHtml(): string {
     <div class="row" style="margin-top:6px"><button class="primary" id="offerYes">Give me a hint</button><button class="ghost" id="offerNo">More time</button></div></div>
   <div class="foot">
     <div id="speaking" role="status"><span class="wv" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-      <span style="flex:1">Interviewer is speaking. Click the mic to cut in.</span><button class="ghost" id="stopSpeak" style="min-height:28px">Stop</button></div>
+      <span style="flex:1">Interviewer is speaking. Click the mic to cut in.</span><button class="ghost" id="repeatSpeak" style="min-height:28px" title="Say it again from the start">Repeat</button><button class="ghost" id="stopSpeak" style="min-height:28px" title="Stop talking and let me answer">Skip</button></div>
+    <div id="pauseSend" role="status"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="var(--tint-border)" stroke-width="3"/><circle class="ring" cx="12" cy="12" r="9" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round" transform="rotate(-90 12 12)" stroke-dasharray="56.55" stroke-dashoffset="0"/><text class="n" x="12" y="15.5" text-anchor="middle" id="pauseN">3</text></svg>
+      <span style="flex:1;min-width:110px" id="pauseText">Sending your answer</span><span class="acts"><button class="ghost" id="pauseWait" style="min-height:28px">Wait, I'm not done</button><button class="ghost" id="pauseNow" style="min-height:28px">Send now</button></span></div>
+    <div class="box" id="speechCard" role="status"><b id="speechTitle">Talking needs VS Code Speech</b>
+      <div class="sub" id="speechText">It's a free extension from Microsoft that turns your voice into text on your computer. Nothing is sent anywhere.</div>
+      <div class="row" style="margin-top:6px"><button class="primary" id="speechInstall">Install VS Code Speech</button><button class="ghost" id="speechType">Type instead</button></div></div>
     <div id="tbNotice" role="status"></div>
     <div class="row"><button class="mode sel" data-mode="say">Talk to interviewer</button><button class="mode" data-mode="think">Think aloud (notes)</button></div>
     <div class="row" style="flex-wrap:nowrap"><label for="composer" style="position:absolute;left:-9999px">Message</label>
@@ -272,7 +284,7 @@ export function panelHtml(): string {
   let STEP_NAMES = CODE_STEPS;
 
   const saved = vscode.getState() || {};
-  let setup = Object.assign({ field: 'swe', round: '', role: '', topics: [], custom: '', language: 'Python', difficulty: 'medium', minutes: 45, style: 'strict' }, saved.setup || {});
+  let setup = Object.assign({ field: 'swe', round: '', role: '', topics: [], custom: '', language: 'Python', difficulty: 'medium', minutes: 45, style: 'strict', answer: 'talk' }, saved.setup || {});
   if (!setup.round) setup.round = setup.kind || 'coding';   // setups saved by older versions had only a kind
   let langs = null, preview = null, lastSpec = null, state = null, receivedAt = 0, mode = 'say', notes = '', paused = false, lastCard = null, testsTotal = null;
 
@@ -342,6 +354,10 @@ export function panelHtml(): string {
     chips($('diffs'), DIFFS.map(d => ({ id: d, label: cap(d) })), it => it.id === setup.difficulty, it => setup.difficulty = it.id);
     chips($('durs'), DURS.map(d => ({ id: d, label: d + ' min' })), it => it.id === setup.minutes, it => setup.minutes = it.id);
     chips($('styles'), STYLES.map(d => ({ id: d, label: cap(d) })), it => it.id === setup.style, it => setup.style = it.id);
+    chips($('answers'), [
+      { id: 'talk', html: '<b>🎙 Talk</b><span>The interviewer speaks and listens, like a real call. Your answer sends when you pause.</span>' },
+      { id: 'type', html: '<b>⌨️ Type</b><span>Read and type. You can still use the mic any time.</span>' },
+    ], it => it.id === setup.answer, it => setup.answer = it.id, 'card');
     $('summary').textContent = specSummary(setup);
   }
   $('custom').value = setup.custom;
@@ -376,7 +392,7 @@ export function panelHtml(): string {
   $('generate').onclick = () => generate();
   $('regen').onclick = () => generate({ avoid: preview ? [preview.title] : [] });
   $('back').onclick = () => show('setup');
-  $('start').onclick = () => { $('start').disabled = true; send('startInterview', { id: preview.id, style: setup.style, preview }); };
+  $('start').onclick = () => { $('start').disabled = true; talk.session(setup.answer === 'talk'); send('startInterview', { id: preview.id, style: setup.style, answer: setup.answer, preview }); };
 
   // ---- interview ----
   const REPLAY_SVG = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>';
@@ -409,10 +425,39 @@ export function panelHtml(): string {
   const tip = (t) => { $('voiceTip').textContent = t || ''; $('voiceTip').style.display = t ? 'block' : 'none'; };
   $('mic').onclick = () => {
     // Clicking the mic while the interviewer talks cuts it off, like interrupting on a call.
-    if (talk.speaking()) { talk.stop(); if (!listening) send('voiceStart', { mode }); return; }
+    if (talk.speaking()) { talk.stop(); if (!listening) send('voiceStart', { mode, talkSession: talk.inSession() }); return; }
     if (listening) send('voiceStop');
-    else send('voiceStart', { mode });
+    else send('voiceStart', { mode, talkSession: talk.inSession() });
   };
+
+  // ---- send after a pause: in Talk mode the answer goes when the candidate stops talking ----
+  const autoSend = (() => {
+    const LEN = 56.55;  // the ring's length: 2 * pi * 9
+    let wait = null, tick = null;
+    function clear() { clearTimeout(wait); clearInterval(tick); wait = tick = null; $('pauseSend').classList.remove('on'); }
+    function active() { return talk.pauseSecs() > 0 && talk.handsFree() && mode === 'say' && listening && !paused; }
+    // Each new piece of speech restarts the wait. After a second of quiet a coral ring counts down the rest.
+    function heard(text) {
+      clear();
+      if (!text || !active()) return;
+      wait = setTimeout(() => {
+        const total = Math.max(1, talk.pauseSecs() - 1) * 1000, ends = Date.now() + total;
+        $('pauseSend').classList.add('on');
+        const draw = () => {
+          const left = Math.max(0, ends - Date.now());
+          $('pauseN').textContent = String(Math.ceil(left / 1000));
+          document.querySelector('#pauseSend .ring').setAttribute('stroke-dashoffset', String(LEN * (1 - left / total)));
+          if (left <= 0) { clear(); send('voiceStop'); }
+        };
+        draw(); tick = setInterval(draw, 100);
+      }, Math.min(1000, talk.pauseSecs() * 1000));
+    }
+    $('pauseWait').onclick = () => { clear(); send('voiceRefocus'); tip("Take your time. It sends after your next pause, or click the mic to send now."); };
+    $('pauseNow').onclick = () => { clear(); send('voiceStop'); };
+    $('speechInstall').onclick = () => send('installSpeech');
+    $('speechType').onclick = () => { $('speechCard').classList.remove('on'); setup.answer = 'type'; persist(); talk.session(false); };
+    return { heard, clear };
+  })();
 
   // ---- talk-back: the interviewer reads its replies aloud ----
   ${speakable.toString()}
@@ -421,6 +466,11 @@ export function panelHtml(): string {
     let tb = { enabled: false, handsFree: false, rate: 1, voice: '', engine: 'auto' };
     let sys = { available: false, voices: [], hint: '' };
     let panelVoices = [], panelBroken = false, queue = [], cur = null, seq = 0;
+    // Talk mode ("How you'll answer: Talk") turns on speaking and hands-free listening for this interview only,
+    // without changing the saved settings. micOk is false while VS Code Speech is missing.
+    let sess = { speak: false, hands: false }, micOk = true, pauseSecs = 3, last = null;
+    const on = () => tb.enabled || sess.speak;
+    const hands = () => tb.handsFree || sess.hands;
     const RATES = [[0.85, 'Slower'], [1, 'Normal'], [1.25, 'Faster']];
     function loadVoices() {
       try { panelVoices = synth ? synth.getVoices() : []; } catch { panelVoices = []; }
@@ -452,14 +502,21 @@ export function panelHtml(): string {
       return out;
     }
     function enqueue(raw, el) {
-      if (!tb.enabled || paused) return;
+      if (el) last = { raw, el };
+      if (!on() || paused) return;
       const text = speakable(raw); if (!text) return;
       queue.push({ text, el });
       if (!cur) next();
     }
-    function replay(raw, el) {
+    function replay(raw, el, listenAfter = false) {
       const text = speakable(raw); if (!text) return;
-      stop(); queue = [{ text, el, replay: true }]; next();
+      stop(); queue = [{ text, el, replay: !listenAfter }]; next();
+    }
+    // Starts listening for the answer, in Talk mode.
+    function listen() {
+      if (!on() || !hands() || !micOk || paused || listening || !$('interview').classList.contains('on')) return;
+      if (mode !== 'say') document.querySelector('.mode[data-mode="say"]').click();
+      send('voiceStart', { mode: 'say', talkSession: sess.speak });
     }
     function next() {
       cur = queue.shift() || null;
@@ -497,10 +554,7 @@ export function panelHtml(): string {
       if (!ok && error) notice(error);
       if (queue.length) return next();
       // Hands-free: when it finishes talking, start listening for the answer (Talk mode).
-      if (ok && tb.enabled && tb.handsFree && !wasReplay && !paused && !listening && $('interview').classList.contains('on')) {
-        if (mode !== 'say') document.querySelector('.mode[data-mode="say"]').click();
-        send('voiceStart', { mode: 'say' });
-      }
+      if (ok && !wasReplay) listen();
     }
     function stop() {
       seq++; queue = [];
@@ -518,9 +572,9 @@ export function panelHtml(): string {
     }
     function set(key, value) { tb[key] = value; send('talkBackSet', { key, value }); renderMenu(); }
     function renderMenu() {
-      $('tbBtn').classList.toggle('on', tb.enabled);
-      $('tbBtn').title = tb.enabled ? 'Interviewer voice: on' : 'Interviewer voice: off';
-      $('tbOn').checked = tb.enabled; $('tbHands').checked = tb.handsFree;
+      $('tbBtn').classList.toggle('on', on());
+      $('tbBtn').title = on() ? 'Interviewer voice: on' : 'Interviewer voice: off';
+      $('tbOn').checked = on(); $('tbHands').checked = hands();
       $('tbRates').innerHTML = '';
       for (const [r, label] of RATES) {
         const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
@@ -543,16 +597,24 @@ export function panelHtml(): string {
     };
     $('tbDone').onclick = () => { $('tbMenu').classList.remove('open'); $('tbBtn').setAttribute('aria-expanded', 'false'); $('tbBtn').focus(); };
     $('tbMenu').addEventListener('keydown', e => { if (e.key === 'Escape') $('tbDone').onclick(); });
-    $('tbOn').onchange = () => { set('enabled', $('tbOn').checked); if (!tb.enabled) stop(); notice(''); };
-    $('tbHands').onchange = () => set('handsFree', $('tbHands').checked);
+    $('tbOn').onchange = () => { if (!$('tbOn').checked) sess.speak = false; set('enabled', $('tbOn').checked); if (!on()) stop(); notice(''); };
+    $('tbHands').onchange = () => { if (!$('tbHands').checked) sess.hands = false; set('handsFree', $('tbHands').checked); };
     $('tbVoice').onchange = () => set('voice', $('tbVoice').value);
     $('tbTest').onclick = () => replay("Hi, I'm your interviewer. This is how I sound.", null);
-    $('stopSpeak').onclick = () => stop();
+    // Skip: stop talking and listen for the answer. Repeat: say the last question again from the start.
+    $('stopSpeak').onclick = () => { stop(); listen(); };
+    $('repeatSpeak').onclick = () => { if (last) replay(last.raw, last.el, true); };
     return {
-      speaking, enqueue, replay, stop, notice, done,
+      speaking, enqueue, replay, stop, notice, done, listen,
+      handsFree: hands,
+      pauseSecs: () => pauseSecs,
+      session(v) { sess = { speak: v, hands: v }; micOk = true; renderMenu(); },
+      inSession: () => sess.speak,
+      setMic(ok) { micOk = ok; },
       settings(ev) {
         tb = Object.assign(tb, ev.settings || {}); sys = ev.system || sys;
-        if (!tb.enabled) stop();
+        if (typeof ev.sendAfterPause === 'number') pauseSecs = Math.max(0, ev.sendAfterPause);
+        if (!on()) stop();
         renderMenu();
         if (ev.justEnabled) notice('The interviewer will now read its replies aloud. Turn it off or change the voice with the speaker button at the top.');
       },
@@ -565,7 +627,7 @@ export function panelHtml(): string {
   $('pauseBtn').onclick = $('pauseLink').onclick = () => send('pause');
   $('resume').onclick = () => send('resume');
   $('saveLater').onclick = () => send('saveForLater');
-  $('resumeSaved').onclick = () => send('resumeSaved');
+  $('resumeSaved').onclick = () => { talk.session(setup.answer === 'talk'); send('resumeSaved', { answer: setup.answer }); };
   $('discardSaved').onclick = () => send('discardSaved');
   function renderSaved(sv) {
     $('savedCard').style.display = sv ? '' : 'none';
@@ -600,6 +662,7 @@ export function panelHtml(): string {
   }
   setInterval(render, 1000);
   function setPaused(p) {
+    if (p) autoSend.clear();
     if (p && !paused) talk.stop();
     paused = p;
     $('pause').style.display = p ? 'flex' : 'none';
@@ -688,16 +751,29 @@ export function panelHtml(): string {
       case 'scorecard': setPaused(false); renderScore(ev.card); break;
       case 'voice':
         listening = ev.state === 'listening' || ev.state === 'silent';
+        if (!listening) autoSend.clear();
         $('mic').classList.toggle('rec', listening);
         $('mic').title = listening ? 'Stop and send' : 'Speak instead of typing';
         if (ev.state === 'listening') tip(ev.mode === 'think'
           ? 'Listening. Think out loud: each pause adds what you said to your notes. Click the mic to stop.'
+          : talk.pauseSecs() > 0 && talk.handsFree() ? 'Listening. Your answer sends when you pause, or click the mic to send it now.'
           : 'Listening. Speak, then click the mic to send.');
         else if (ev.state === 'silent') tip("Not hearing anything? Voice uses VS Code's dictation: on first use VS Code may ask to download its speech model, or to install the free “VS Code Speech” extension. You can also type in the “Speak here” editor.");
         else if (ev.state === 'unavailable') tip("Voice input isn't available in this VS Code: install the free “VS Code Speech” extension, or type instead.");
         else tip('');
         break;
-      case 'voiceText': if (mode === 'say') $('composer').value = ev.text; break;
+      case 'voiceText': if (mode === 'say') { $('composer').value = ev.text; autoSend.heard(ev.text); } break;
+      case 'speechStatus':
+        // Talk mode needs VS Code Speech for listening. Without it the interviewer still talks; answers are typed.
+        talk.setMic(!!ev.ok);
+        $('speechCard').classList.toggle('on', !ev.ok);
+        $('speechInstall').disabled = !!ev.installing;
+        $('speechInstall').textContent = ev.installing ? 'Installing...' : 'Install VS Code Speech';
+        $('speechText').textContent = ev.failed
+          ? "Couldn't install it here (" + ev.failed + "). You can install “VS Code Speech” from the Extensions view, or type your answers."
+          : "It's a free extension from Microsoft that turns your voice into text on your computer. Nothing is sent anywhere.";
+        if (ev.ok && ev.justInstalled) { tip("VS Code Speech is ready. Answer out loud when the interviewer asks."); if (!talk.speaking()) talk.listen(); }
+        break;
       case 'voiceDone': {
         const was = mode; mode = ev.mode; $('composer').value = ev.text; submit(); mode = was;
         if (ev.live) tip('Added to your notes. Keep talking, or click the mic to stop.');

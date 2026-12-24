@@ -73,7 +73,7 @@ export function panelHtml(): string {
   #scClaims { display: none; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px 6px; }
   #scClaims .claim { border-top: 1px solid var(--border); padding: 8px 0; font-size: 12.5px; display: grid; grid-template-columns: 22px 1fr; gap: 2px 6px; }
   #scClaims .claim .said { font-style: italic; } #scClaims .claim .where { font-size: 11px; color: var(--muted); }
-  #scClaims .res { font-weight: 700; } #scClaims .res.bad { color: var(--warn); } #scClaims .res.ok { color: var(--accent); }
+  #scClaims .res { font-weight: 700; } #scClaims .res.bad { color: var(--warn); }
   @media (prefers-reduced-motion: reduce) { .wv i, #mic.rec, .working i { animation: none; } .working i { width: 100%; } #pauseSend .ring { transition: none; } }
   .link { background: none; border: none; padding: 0; color: var(--muted); text-decoration: underline; font-size: 12px; }
   .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }

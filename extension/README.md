@@ -1,52 +1,110 @@
 # Mock Interviewer
 
-**Practise real technical interviews inside VS Code.** Pick what you want to practise, and an AI interviewer writes a fresh question for you, runs a timed interview while you code in your own editor, gives hints only when you're stuck, and grades you at the end with specific, evidence-based feedback.
+**Practise real technical interviews inside VS Code.** Pick any kind of interview, or bring your own project. An AI interviewer writes a fresh question, talks it through with you out loud, watches you work in your own editor, and grades you at the end with evidence from what you did.
 
-![Setup, question preview, interview, pause and scorecard](https://raw.githubusercontent.com/kritikarag/mock-interviewer/main/extension/images/flow.png)
+![Choosing a round, answering by voice, the project summary, and two scorecards](https://raw.githubusercontent.com/kritikarag/mock-interviewer/main/extension/images/features.png)
+
+## What you get
+
+- **Every kind of interview.** Ten interview types, from software engineering to cybersecurity, plus any other role you describe in your own words.
+- **Grill me on my project.** The interviewer reads your code, asks why you built it that way, and checks what you say against what the code does.
+- **A spoken interview.** The interviewer asks out loud, listens, and sends your answer when you pause. You can type instead at any time.
+- **Real interview mode.** A short problem you have to ask about, a clock that ends the round, and a hire decision.
+- **Hidden tests.** Extra tests you never see run on your final code, as on real interview platforms.
+- **Questions that are checked first.** Code questions are run against a reference solution before you see them. They come in seven languages.
+- **Hints in small steps**, only when you need them.
+- **Pause, or save and finish later**, even after closing VS Code.
+- **A scorecard with evidence**, and a next question aimed at your weakest spot.
 
 ## Why use it
 
-Practice sites test whether your code passes. Real interviews also test how you get there: whether you ask the right questions, plan before you code, test your own work, and explain your thinking under time pressure. Mock Interviewer practises all of that, in the editor you'll actually use.
+Practice sites test whether your code passes. Real interviews also test how you get there: whether you ask the right questions, plan before you code, test your own work, and explain your thinking under time pressure. Mock Interviewer practises all of that, in the editor you already use.
 
 ## What you can practise
 
-First pick an **interview type**: software engineering, system design, machine learning / AI, data engineering, cybersecurity, data science, frontend, DevOps / SRE, behavioural, or **any other role** described in your own words. Then pick a **round**:
+First pick an **interview type**, then a **round**:
 
-| Round | What you do | Offered for |
-| --- | --- | --- |
-| **Practical coding** | Build a small, realistic feature against tests | Software engineering, frontend, any role |
-| **Algorithms** | Solve a data structures problem, with complexity in focus | Software engineering |
-| **Debugging** | Find and fix a bug planted in a small codebase | Software engineering, frontend |
-| **Code review** | Review a pull request and find the planted issues | Software engineering |
-| **Secure code review** | Find the security vulnerabilities planted in a pull request | Cybersecurity |
-| **ML coding** | Implement an ML algorithm or metric from scratch in Python | Machine learning / AI |
-| **Pipeline coding** | Clean, validate and aggregate messy records in Python | Data engineering |
-| **Concepts deep dive** | Answer questions one at a time, with follow-ups, like a phone screen. No code | Every field |
-| **Behavioural** | Tell real stories about your work (situation, task, action, result) | Every field |
-| **Grill me on my project** | Bring your own repo (the folder open in VS Code, or a public GitHub link). The interviewer reads the code first, opens files as it asks about them, and checks what you say against what the code does | Every field |
+| Interview type | Rounds |
+| --- | --- |
+| Software engineering | Practical coding, Algorithms, Debugging, Code review, Concepts deep dive, Behavioural, Grill me on my project |
+| Frontend | Practical coding, Debugging, Concepts deep dive, Behavioural, Grill me on my project |
+| Machine learning / AI | ML coding, Concepts deep dive, Behavioural, Grill me on my project |
+| Data engineering | Pipeline coding, Concepts deep dive, Behavioural, Grill me on my project |
+| Cybersecurity | Secure code review, Concepts deep dive, Behavioural, Grill me on my project |
+| Data science | Concepts deep dive, Behavioural, Grill me on my project |
+| DevOps / SRE | Concepts deep dive, Behavioural, Grill me on my project |
+| System design | Concepts deep dive, Grill me on my project |
+| Behavioural | Behavioural, Grill me on my project |
+| Any other role, in your own words | Practical coding, Concepts deep dive, Behavioural, Grill me on my project |
 
-System design, ML system design, data modelling and threat modelling (on a built-in whiteboard), SQL, ML practical and incident investigation rounds are listed as **Coming soon**.
+What each round asks of you:
 
-Choose up to three **topics** from the ones for your field, or describe your own. Code rounds also ask for a **language** (Python, TypeScript, JavaScript, Go, Rust, Java, C++; some rounds fix it, for example ML coding is Python). Then pick the **difficulty** and **length** (30, 45 or 60 minutes).
+| Round | What you do |
+| --- | --- |
+| **Practical coding** | Build a small, realistic feature against tests |
+| **Algorithms** | Solve a data structures problem, with complexity in focus |
+| **Debugging** | Find and fix a bug planted in a small codebase |
+| **Code review** | Review a pull request and find the planted issues |
+| **Secure code review** | Find the security vulnerabilities planted in a pull request |
+| **ML coding** | Implement an ML algorithm or metric from scratch in plain Python |
+| **Pipeline coding** | Clean, validate and combine messy records in Python |
+| **Concepts deep dive** | Answer questions one at a time, with follow-ups, like a phone screen. No code |
+| **Behavioural** | Tell three real stories about your work, with follow-ups. No code |
+| **Grill me on my project** | Explain and defend code you wrote yourself |
+
+Pick up to three **topics** for your field, or describe your own. Code rounds also ask for a **language**: Python, TypeScript, JavaScript, Go, Rust, Java or C++. Some rounds limit the choice; for example, ML coding is always Python. Then set the **difficulty** (easy, medium, hard), the **length** (30, 45 or 60 minutes) and a **strict or friendly** interviewer.
 
 ## How it works
 
-1. **A question written for you, and checked.** The AI writes the problem, starter code, tests and a hidden reference solution. Before you see anything, the tests are run: they must fail on the starter code and pass on the reference. If they don't, the question is sent back and fixed automatically.
-2. **A timed interview in your editor.** `PROBLEM.md` and the starter file open in VS Code. The panel shows the current stage, its goal and its clock. Going over time is flagged, never cut off.
-3. **An interviewer you talk to.** By default the round runs like a call: the interviewer asks out loud, the mic opens when it finishes, and your answer sends when you pause (with a short countdown and **Wait, I'm not done**). **Skip** and **Repeat** work while it talks. Prefer typing? Pick **Type** in setup. Listening uses the free VS Code Speech extension, which runs on your computer; the panel offers to install it. Switch to **Think aloud** for notes it reads as you work. It asks follow-up questions, pushes back on weak reasoning, and stays quiet while you code.
-4. **Hints only when you need them.** After 10 minutes without progress, or the same test failure three times, it offers a hint. Hints go one step at a time: a nudge, the concept, the approach, and only then the exact line. It's never allowed to paste the answer.
-5. **Pause any time.** Click pause or press **Ctrl+Alt+P** (Cmd+Alt+P on Mac). The clock stops, the interviewer goes quiet, and your files close so a pause can't become extra thinking time. **Save and finish later** keeps the whole interview, so you can resume it even after closing VS Code.
-6. **A scorecard with evidence.** Hidden tests you never saw run on your final code, like on real interview platforms, and the scorecard shows which passed. A separate AI model grades each part of the round from 1 to 4 and backs every score with what you actually did. It remembers your recurring weak spots across sessions, and **Practise this gap** writes your next question to target the weakest one.
+1. **A question written for you, and checked.** The AI writes the problem with worked examples, starter code, tests and a hidden reference solution. In rounds where you write code, the tests must fail on the starter code and pass on the reference before you see the question. If they don't, it goes back to be fixed.
+2. **A timed interview in your editor.** The problem opens beside your code. The panel shows the current stage, its goal and its clock. In practice mode, going over time is flagged but never cuts you off.
+3. **An interviewer that follows up.** It asks questions, pushes back on weak reasoning, and stays quiet while you code. Switch to **Think aloud** to leave notes it reads as you work.
+4. **Hints only when you need them.** It offers one after 10 minutes without progress, or when the same test failure comes up three times. Hints go one step at a time: a nudge, the concept, the approach, and only then the exact line.
+5. **Pause any time.** The clock stops, the interviewer goes quiet, and your question files close so a pause can't become extra thinking time. **Save and finish later** keeps the whole interview.
+6. **A scorecard with evidence.** A separate grading step scores each part of the round from 1 to 4 and backs every score with what you did. It remembers your weak spots across sessions, and **Practise this gap** writes your next question to target the weakest one.
 
-**Real interview option.** Algorithms and Practical coding can also run the way they do on the day: a short problem you have to ask about, a clock that ends the round, nudges instead of a hint button, and a hire decision at the end. Choose it under **How should it run?**
+### Grill me on my project
+
+Use the folder open in VS Code (private projects work) or paste a public GitHub link, and say which part you built. The interviewer reads the code and shows you **what it understood**, so you can correct it before you start.
+
+The round covers your pitch, the architecture, your decisions, a code walk-through, what breaks, and what you'd change. When the interviewer asks about code, that file opens with the lines highlighted. If you say "every request has a timeout", it looks. The scorecard lists **what you said vs what the code shows**. Your project files are never changed.
+
+### Talking to the interviewer
+
+Every round starts in **Talk** mode, like a call. The interviewer asks out loud, the mic opens when it finishes, and your answer sends when you pause. A short countdown shows first, with **Wait, I'm not done** if you were only thinking. **Skip** and **Repeat** work while it talks, and you can change its speed and voice.
+
+Listening uses Microsoft's free VS Code Speech extension, and the panel offers to install it. Prefer to read and type? Choose **Type** under **How you'll answer**.
+
+### Real interview mode
+
+Practice is the default. For **Algorithms** and **Practical coding** you can choose **Real interview** under **How should it run?**
+
+- You get the problem in a sentence or two, and the interviewer holds back the details until you ask.
+- The clock ends the round: 5 minutes of introductions, then coding, then 5 minutes for your questions.
+- There's no hint button. The interviewer nudges you if you go quiet.
+- You choose whether you can run your code. Either way you get no tests.
+- The scorecard gives a hire decision and shows which hidden details you asked about or missed.
+
+### Hidden tests
+
+Each question where you write code comes with 4 to 6 tests you never see, covering other edge cases and large inputs. They run on your final code when you finish. The scorecard shows which passed, what each one checked, and what your code returned when it failed. Code review rounds don't have them.
 
 ## Getting started
 
-1. Install the extension, and make sure you have Python 3.10+ and a language model in VS Code (see Requirements).
-2. Open the **Mock Interviewer** view in the activity bar, or run **Mock Interviewer: New interview** from the Command Palette.
-3. Choose the interview type and round, then topics, language (for code rounds), difficulty and length, and click **Generate question**.
-4. Check the preview and click **Start interview**. If a folder is open, the question is created in `mock-interviews/` inside it; otherwise in `~/.mock-interviewer/workspaces/`.
-5. Work as you would in a real interview. Click **Done: go to …** when you finish each stage, and **Finish and grade** at the end.
+1. Install the extension, and make sure you have Python 3.10+ and a language model in VS Code (see [Requirements](#requirements)).
+2. Open **Mock Interviewer** in the activity bar, or run **Mock Interviewer: New interview** from the Command Palette.
+3. Choose the interview type, the round and your settings, then click **Generate question** (or **Read my project**).
+4. Check the preview and click **Start interview**. If a folder is open, code questions are created in `mock-interviews/` inside it; otherwise in `~/.mock-interviewer/workspaces/`.
+5. Work as you would in a real interview. Click **Done: go to …** after each stage, and **Finish and grade** at the end.
+
+## Requirements
+
+- **VS Code 1.104 or newer.**
+- **Python 3.10 or newer.** The interviewer's logic runs in Python. The extension uses the interpreter selected in the Python extension, or `python3` / `python` on your PATH. You can also set **Mock Interviewer: Python Path**.
+- **The language's tools, to run tests.** Python works with the interpreter above. TypeScript and JavaScript need Node (22.18+ for TypeScript), Go needs `go`, Rust needs `cargo`, Java needs `mvn`, and C++ needs `cmake` and a compiler. Languages without their tools are greyed out on the setup screen.
+- **For talking, the free VS Code Speech extension.** Only needed if you want to answer by voice.
+- **For a public project link, Git.**
+- **A language model in VS Code.** GitHub Copilot works out of the box. You can also add your own model (an API key for Anthropic, OpenAI, Gemini and others, a custom endpoint, or a local model) via **Chat: Manage Language Models**, then choose it with **Mock Interviewer: Choose model**. You can use a different model for the interviewer and for the grader, which also writes the questions.
 
 ## Commands and shortcuts
 
@@ -58,27 +116,32 @@ Choose up to three **topics** from the ones for your field, or describe your own
 | Mock Interviewer: End session and grade | |
 | Mock Interviewer: Choose model | |
 
-## Requirements
-
-- **VS Code 1.104 or newer.**
-- **Python 3.10 or newer.** The interviewer's logic runs in Python. The extension uses the interpreter selected in the Python extension, or `python3` / `python` on your PATH. You can also set **Mock Interviewer: Python Path**.
-- **The language's tools, to run tests.** Python works with the interpreter above. TypeScript and JavaScript need Node (22.18+ for TypeScript), Go needs `go`, Rust needs `cargo`, Java needs `mvn`, and C++ needs `cmake` and a compiler. Languages without their tools are greyed out on the setup screen.
-- **A language model in VS Code.** GitHub Copilot works out of the box. You can also add your own model (an API key for Anthropic, OpenAI, Gemini and others, a custom endpoint, or a local model) via **Chat: Manage Language Models**, then choose it with **Mock Interviewer: Choose model**. You can use a different model for the interviewer and for the grader, which also writes the questions.
-
-## Privacy
-
-The extension sends the following to the language model you chose: your question settings (to write the question), and during a session the challenge's code and problem statement, your changes (as a diff), your test output, your notes and chat messages, and the reference solution. Nothing is sent anywhere else. The extension has no server and no telemetry.
-
-Scorecards, your gap profile and the reference solutions of generated questions are saved on your machine in `~/.mock-interviewer/`, outside your repo, so they're never committed by accident.
-
 ## Settings
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `mockInterviewer.pythonPath` | (auto) | Python 3.10+ to run the agent core |
+| `mockInterviewer.pythonPath` | (auto) | Python 3.10+ to run the interviewer |
 | `mockInterviewer.testCommand` | (from the question) | Overrides the command that runs a question's tests |
 | `mockInterviewer.stuckMinutes` | `10` | Minutes without progress before a hint is offered |
 | `mockInterviewer.style` | `strict` | `strict` or `friendly` interviewer |
+| `mockInterviewer.voice.sendAfterPause` | `3` | In Talk mode, seconds of quiet before your answer sends. `0` sends only when you click the mic |
+| `mockInterviewer.talkBack.enabled` | `false` | Read replies aloud outside Talk mode too. Turns on the first time you use the mic there |
+| `mockInterviewer.talkBack.handsFree` | `false` | Start listening when the interviewer finishes, outside Talk mode too |
+| `mockInterviewer.talkBack.rate` | `1` | How fast the interviewer talks, from 0.5 to 2 |
+| `mockInterviewer.talkBack.voice` | (system default) | Name of the voice to use |
+| `mockInterviewer.talkBack.engine` | `auto` | Where the voice comes from: `auto`, `panel` or `system` |
+
+## Privacy
+
+The extension has no server and no telemetry. These things go to the language model you chose, and nowhere else:
+
+- **To write the question:** your settings, and your weak spot if you use **Practise this gap**.
+- **During a session:** the question's code and problem statement, your changes, your test output, your notes and messages, and the reference solution.
+- **For Grill me on my project:** the main files of your project, its recent commit messages, and any other file the interviewer opens during the round. Dependencies, build output, binaries and secret files such as `.env` are skipped, and values that look like passwords or tokens are blanked out first. That check looks for common patterns, so don't rely on it for a project with real secrets in the code.
+
+A public project link is downloaded from the site that hosts it. The interviewer's voice comes from your computer, and VS Code Speech turns your voice into text on your computer.
+
+Scorecards, your weak spots and the reference solutions are saved in `~/.mock-interviewer/`, outside your repo, so they're never committed by accident.
 
 ## How it's built
 

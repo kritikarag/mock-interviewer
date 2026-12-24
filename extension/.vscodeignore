@@ -4,4 +4,5 @@ tsconfig.json
 **/*.map
 **/__pycache__/**
 images/flow.png
+images/features.png
 scripts/**

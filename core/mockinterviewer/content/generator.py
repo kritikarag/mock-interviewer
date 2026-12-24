@@ -46,6 +46,7 @@ from ..llm.base import AssistantMsg, LLMClient, UserMsg
 from ..workspace.tests import run_tests
 from . import hidden, scaffolds
 from .bughunt import Challenge
+from .project import ProjectError, ProjectReader, resolve_source
 
 MAX_ATTEMPTS = 3
 MAX_FILES = 12
@@ -332,12 +333,146 @@ def check_plan(draft: dict, spec: Spec) -> list[str]:
     return errors
 
 
+# ---- grill me on my project ------------------------------------------------------------
+# The planner reads the candidate's own code (content/project.py) and writes questions about it, each tied to the
+# files and lines it's about. Code checks every reference points at a real file and real lines.
+
+PROJECT_SYSTEM = """You prepare a mock interview in which a senior engineer questions a candidate about a project the
+candidate built. You have the project's files, line-numbered, and its commit history. Read them closely.
+Return ONLY one JSON object, no prose and no code fences:
+{
+  "title": "<'Your project: ' plus the project's name, under 60 characters>",
+  "summary": "<2 sentences: what the project is and what the round will dig into, without the questions>",
+  "statement": "<the round brief in Markdown, shown to the candidate before the round>",
+  "questions": [
+    {"stage": "<one of the stage ids given>", "question": "<the question, as the interviewer would first ask it>",
+     "strong_answer": ["<a point a strong answer covers, grounded in what the code actually does>", ...],
+     "follow_ups": ["<a follow-up that digs deeper>", ...],
+     "refs": [{"path": "<file path exactly as listed>", "start": <first line>, "end": <last line>}]},
+    ...
+  ]
+}
+Rules:
+- Ground everything in THIS code: name real files, functions and behaviour. Nothing generic that fits any project.
+- Ask what strong interviewers ask about a candidate's project: why it's built this way, what the alternatives
+  were, how data moves, what breaks, what is untested, what they'd change. Include at least one question about a
+  real weakness you found in the code (a missing check, an unhandled error, a race, a scaling limit, no tests).
+- refs point at the exact lines a question is about (at most 60 lines each). Code walk-through questions MUST
+  have refs; others should when they are about specific code.
+- strong_answer points say what the code shows and what a candidate who really built it would know.
+- The statement never lists the questions."""
+
+PROJECT_LAYOUT = ("Layout of 'statement' (Markdown): '# <title>', '## What I understood' (what the project does and for "
+                  "whom; the stack; the main parts as a short list of 'part: what it does (key files)'; how a request or "
+                  "piece of data flows through it, in one or two sentences), '## How it works' (the stages of the round; "
+                  "files open in your editor when the interviewer asks about them; talk out loud or type; notes.md is a "
+                  "scratchpad that isn't graded) and '## Tips' (3 short bullets: say what YOU built, give reasons for "
+                  "decisions, it's fine to say you don't know and reason it out).")
+PROJECT_PLAN = ("Write 7 to 10 questions: 1 in 'pitch', 1 or 2 in 'architecture', 1 or 2 in 'decisions', 2 or 3 in "
+                "'walkthrough' (each about specific code, with refs), 1 or 2 in 'failure' and 1 in 'improve'. Each has "
+                "2 to 5 strong_answer points and 2 or 3 follow_ups.")
+
+
+def build_project_prompt(spec: Spec, digest: str) -> str:
+    fmt = get_format("project", spec.minutes)
+    lines = [
+        f"Length: a {spec.minutes}-minute interview with these stages (id: name, minutes): "
+        + "; ".join(f"{s.id}: {s.name}, {s.budget_s // 60}" for s in fmt.stages) + ".",
+        f"Level: {SENIORITY.get(spec.difficulty, SENIORITY['medium'])}",
+        PROJECT_PLAN,
+        PROJECT_LAYOUT,
+    ]
+    ctx = field_context(spec)
+    if ctx:
+        lines.append(ctx + " Ask the questions an interviewer for that role would ask about this project.")
+    if spec.project_part.strip():
+        lines.append(f"The candidate says they built this part themselves: {spec.project_part.strip()}. Focus there.")
+    if spec.focus:
+        lines.append(f"The candidate wants to practise this: {spec.focus.rstrip('. ')}.")
+    if spec.avoid_titles:
+        lines.append("They've done this round before; ask different questions from last time.")
+    lines += ["", "<project>", digest, "</project>"]
+    return "\n".join(lines)
+
+
+def check_project_plan(draft: dict, spec: Spec, reader: ProjectReader) -> list[str]:
+    """The shape and stages of a project round's plan, and that every code reference is real."""
+    errors = []
+    for key in ("title", "summary", "statement"):
+        if not isinstance(draft.get(key), str) or not draft[key].strip():
+            errors.append(f"'{key}' must be a non-empty string")
+    if errors:
+        return errors
+    if len(draft["title"]) > 80:
+        errors.append("'title' is too long (keep it under 60 characters)")
+    for h in ("## What I understood", "## How it works"):
+        if h.lower() not in draft["statement"].lower():
+            errors.append(f"the statement is missing the '{h}' section")
+    qs = draft.get("questions")
+    if not isinstance(qs, list) or not qs:
+        return errors + ["'questions' must be a non-empty list"]
+    stage_ids = [s.id for s in get_format("project").stages]
+    for i, q in enumerate(qs, 1):
+        if not isinstance(q, dict):
+            errors.append(f"question {i} must be an object")
+            continue
+        if not isinstance(q.get("question"), str) or len(q["question"].strip()) < 15:
+            errors.append(f"question {i} needs a full 'question'")
+        if q.get("stage") not in stage_ids:
+            errors.append(f"question {i} has stage {q.get('stage')!r}; use one of: {', '.join(stage_ids)}")
+        pts = q.get("strong_answer")
+        if not isinstance(pts, list) or len([p for p in pts if isinstance(p, str) and p.strip()]) < 2:
+            errors.append(f"question {i} needs at least 2 'strong_answer' points")
+        if not [x for x in q.get("follow_ups") or [] if isinstance(x, str) and x.strip()]:
+            errors.append(f"question {i} needs at least one follow-up")
+        refs = q.get("refs") or []
+        if not isinstance(refs, list):
+            errors.append(f"question {i}: 'refs' must be a list")
+            continue
+        if q.get("stage") == "walkthrough" and not refs:
+            errors.append(f"question {i} is a code walk-through question, so it needs refs to the code it's about")
+        for r in refs:
+            if not isinstance(r, dict) or not isinstance(r.get("path"), str):
+                errors.append(f"question {i}: each ref needs a 'path', 'start' and 'end'")
+                continue
+            n = reader.line_count(r["path"])
+            if not n:
+                errors.append(f"question {i}: there is no readable file '{r['path']}' (use a path exactly as listed)")
+                continue
+            try:
+                a, b = int(r.get("start", 1)), int(r.get("end", r.get("start", 1)))
+            except (TypeError, ValueError):
+                errors.append(f"question {i}: ref {r['path']} needs whole-number 'start' and 'end' lines")
+                continue
+            if not 1 <= a <= b <= n:
+                errors.append(f"question {i}: lines {a}-{b} aren't in {r['path']} (it has {n} lines)")
+            elif b - a > 80:
+                errors.append(f"question {i}: ref {r['path']} {a}-{b} is too long; point at 60 lines or fewer")
+    stages = [q.get("stage") for q in qs if isinstance(q, dict)]
+    if not 6 <= len(qs) <= 12:
+        errors.append(f"write 7 to 10 questions (there are {len(qs)})")
+    for sid in ("pitch", "architecture", "walkthrough", "failure"):
+        if sid not in stages:
+            errors.append(f"include a question in stage '{sid}'")
+    if stages.count("walkthrough") < 2:
+        errors.append("put at least 2 questions in stage 'walkthrough', about specific code")
+    seen = _norm_words(draft["statement"] + " " + draft["summary"])
+    for i, q in enumerate(qs, 1):
+        words = _norm_words(q.get("question") or "").split() if isinstance(q, dict) else []
+        if len(words) >= 6 and " ".join(words[:8]) in seen:
+            errors.append(f"the brief or summary gives away question {i}: keep the questions out of them")
+    return errors
+
+
 def plan_key(questions: list[dict]) -> str:
     """The question plan as the interviewer sees it. Strong-answer points are '+' lines, so the spoiler guard
     stops the interviewer from reading them out to the candidate."""
     out = ["Question plan (confidential: ask the questions, never read out the strong-answer points)."]
     for i, q in enumerate(questions, 1):
         out.append(f"\nQ{i} [{q['stage']}]: {q['question'].strip()}")
+        refs = [f"{r['path']}:{r.get('start')}-{r.get('end')}" for r in q.get("refs") or [] if isinstance(r, dict) and r.get("path")]
+        if refs:
+            out.append("  Code: " + ", ".join(refs))
         fus = [x.strip() for x in q.get("follow_ups") or [] if isinstance(x, str) and x.strip()]
         if fus:
             out.append("  Follow-ups: " + " | ".join(fus))
@@ -372,6 +507,8 @@ class Spec:
     round: str = ""                      # a catalogue round id (formats/catalog.json); sets kind when given
     field_id: str = ""                   # a catalogue field id, e.g. "ml" or "security"
     role: str = ""                       # the candidate's own words for the role, for "Any other role"
+    project: str = ""                    # project rounds: a local folder or a public Git link
+    project_part: str = ""               # project rounds: the part the candidate says they built
     mode: str = "practice"               # "real": short prompt, hidden details, a clock that ends the round
     run_code: bool = False               # real mode only: may the candidate run their code?
 
@@ -420,6 +557,7 @@ class Generated:
     files: list[str]
     attempts: int
     spec: Spec
+    project: dict | None = None          # project rounds: name, file and line counts, "what I understood"
 
     def preview(self) -> dict:
         conv = self.spec.kind in CONVERSATION
@@ -435,7 +573,8 @@ class Generated:
                 "summary": "" if real else self.summary, "files": self.files,
                 "folder": str(self.challenge.folder), "kind": self.spec.kind, "round": self.spec.round,
                 "conversation": conv, "language": None if conv else self.spec.language,
-                "minutes": self.spec.minutes, "tags": tags, "hiddenTests": len(self.challenge.hidden_tests or [])}
+                "minutes": self.spec.minutes, "tags": tags, "hiddenTests": len(self.challenge.hidden_tests or []),
+                **({"project": self.project} if self.project else {})}
 
 
 # ---- toolchains -----------------------------------------------------------------
@@ -787,6 +926,8 @@ def _failure_message(spec: Spec, problems: list[str], data_dir: Path) -> str:
     rest = "\n".join(problems).split("\n", 1)[1] if "\n" in "\n".join(problems) else ""
     errs = key_errors(rest, limit=3)
     detail = (" First error: " + " | ".join(e.strip() for e in errs)) if errs else ""
+    if spec.kind == "project":
+        return f"Couldn't prepare questions about this project this time. {first}. Please try again.{where}"
     if spec.kind in CONVERSATION:
         return f"Couldn't build a good question plan this time. {first}. Try again, or pick other topics.{where}"
     return f"Couldn't produce a working {spec.language} challenge this time. Please try again. {first}{detail[:500]}{where}"
@@ -801,8 +942,21 @@ def generate(llm: LLMClient, spec: Spec, workspace_root: Path, data_dir: Path,
     if not conv and spec.language not in LANGUAGES:
         raise GenerationError(f"Unsupported language '{spec.language}'")
 
-    system = CONVERSATION_SYSTEM if conv else SYSTEM
-    history: list = [UserMsg(build_conversation_prompt(spec) if conv else build_prompt(spec))]
+    reader = None
+    if spec.kind == "project":
+        try:
+            root, name = resolve_source(spec.project, data_dir)
+            reader = ProjectReader(root, name)
+            first = build_project_prompt(spec, reader.digest())
+        except ProjectError as e:
+            raise GenerationError(str(e)) from None
+        system = PROJECT_SYSTEM
+        # The round's own files (brief, notes) never go into the candidate's project: it must stay untouched.
+        workspace_root = data_dir / "workspaces"
+    else:
+        system = CONVERSATION_SYSTEM if conv else SYSTEM
+        first = build_conversation_prompt(spec) if conv else build_prompt(spec)
+    history: list = [UserMsg(first)]
     draft: dict = {}
     problems: list[str] = []
     for attempt in range(1, MAX_ATTEMPTS + 1):
@@ -810,7 +964,9 @@ def generate(llm: LLMClient, spec: Spec, workspace_root: Path, data_dir: Path,
         reply = llm.complete(system, history, None)
         try:
             draft = extract_json(reply.text)
-            if conv:
+            if reader:
+                problems = check_project_plan(draft, spec, reader)
+            elif conv:
                 problems = check_plan(draft, spec)
             else:
                 if isinstance(draft.get("statement"), str):
@@ -870,7 +1026,17 @@ def generate(llm: LLMClient, spec: Spec, workspace_root: Path, data_dir: Path,
         kind=spec.kind,
         test_command=None if spec.kind == "review" or conv else LANGUAGES[spec.language]["test_command"],
         language=None if conv else spec.language, hidden_tests=hidden_tests or None,
+        project_root=reader.root if reader else None, project_name=reader.name if reader else None,
         real=realistic.from_draft(draft, spec.run_code) if real else None,
     )
     progress(write_step, "done", str(folder))
-    return Generated(gid, challenge, draft["summary"].strip(), sorted(starter), attempt, spec)
+    project = None
+    if reader:
+        project = {**reader.stats(), "root": str(reader.root), "understood": understood_section(draft["statement"])}
+    return Generated(gid, challenge, draft["summary"].strip(), sorted(starter), attempt, spec, project)
+
+
+def understood_section(statement: str) -> str:
+    """The '## What I understood' part of a project round's brief, shown on the preview for the candidate to correct."""
+    m = re.search(r"^##\s*What I understood\s*$(.*?)(?=^##\s|\Z)", statement, re.M | re.S | re.I)
+    return m.group(1).strip() if m else ""

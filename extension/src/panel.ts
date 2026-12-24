@@ -60,7 +60,21 @@ export function panelHtml(): string {
   #speaking { display: none; align-items: center; gap: 8px; padding: 5px 6px 5px 10px; border-radius: 6px; background: var(--tint); border: 1px solid var(--tint-border); font-size: 12px; }
   #speaking.on { display: flex; }
   #tbNotice { display: none; font-size: 11.5px; padding: 6px 9px; border-radius: 6px; border: 1px solid var(--tint-border); }
-  @media (prefers-reduced-motion: reduce) { .wv i, #mic.rec, .working i { animation: none; } .working i { width: 100%; } }
+  #pauseSend { display: none; align-items: center; gap: 8px; padding: 5px 6px 5px 8px; border-radius: 6px; font-size: 12px;
+    border: 1px solid var(--tint-border); background: var(--tint); }
+  #pauseSend.on { display: flex; flex-wrap: wrap; } #pauseSend .acts { display: flex; gap: 6px; margin-left: auto; }
+  #pauseSend svg { flex: none; } #pauseSend .ring { transition: stroke-dashoffset .1s linear; }
+  #pauseSend .n { font: 700 10px var(--vscode-font-family); fill: currentColor; }
+  #speechCard { display: none; } #speechCard.on { display: block; }
+  #projWrap .opt { display: flex; gap: 8px; align-items: flex-start; padding: 6px 0; cursor: pointer; }
+  #projWrap .opt input[type=radio] { margin-top: 3px; accent-color: var(--accent); }
+  #pvProject { display: none; } #pvProject.on { display: block; }
+  #pvUnderstood { line-height: 1.5; margin-top: 6px; } #pvUnderstood ul { margin: 4px 0; padding-left: 18px; } #pvUnderstood p { margin: 4px 0; }
+  #scClaims { display: none; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px 6px; }
+  #scClaims .claim { border-top: 1px solid var(--border); padding: 8px 0; font-size: 12.5px; display: grid; grid-template-columns: 22px 1fr; gap: 2px 6px; }
+  #scClaims .claim .said { font-style: italic; } #scClaims .claim .where { font-size: 11px; color: var(--muted); }
+  #scClaims .res { font-weight: 700; } #scClaims .res.bad { color: var(--warn); } #scClaims .res.ok { color: var(--accent); }
+  @media (prefers-reduced-motion: reduce) { .wv i, #mic.rec, .working i { animation: none; } .working i { width: 100%; } #pauseSend .ring { transition: none; } }
   .link { background: none; border: none; padding: 0; color: var(--muted); text-decoration: underline; font-size: 12px; }
   .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
   .card { text-align: left; padding: 8px 10px; border: 1px solid var(--border); background: transparent; color: inherit; }
@@ -168,6 +182,12 @@ export function panelHtml(): string {
     <div id="roleWrap" style="display:none"><label class="small" for="role">Describe the role or interview</label>
     <input type="text" id="role" placeholder="e.g. Salesforce developer, quant researcher, game QA"></div></div>
   <div><h2>Round</h2><div class="grid2" id="rounds"></div><div class="wsnote" id="wsNote"></div></div>
+  <div id="projWrap" style="display:none"><h2>Your project</h2>
+    <label class="opt"><input type="radio" name="projSrc" value="open" id="projOpen"><span><b>The folder open in VS Code</b><br><span class="sub" id="projOpenNote">Works for private projects too. Nothing leaves your computer except what the interviewer reads.</span></span></label>
+    <label class="opt"><input type="radio" name="projSrc" value="link" id="projLink"><span><b>A public GitHub link</b></span></label>
+    <input type="text" id="projUrl" placeholder="https://github.com/you/your-project" aria-label="Repository link">
+    <label class="small" for="projPart" style="margin-top:8px;display:block">Which part did you build? <span class="muted">(optional)</span></label>
+    <input type="text" id="projPart" placeholder="e.g. the API and the job queue; the frontend was a teammate's"></div>
   <div id="modeWrap" style="display:none"><h2>How should it run?</h2><div class="modes" id="modes"></div>
     <div id="runWrap" style="margin-top:12px"><h2>Running your code</h2><div class="seg" id="runs"></div><p class="sub" id="runNote"></p></div></div>
   <div><h2>Topics <span class="muted" style="font-weight:400">(pick up to 3)</span></h2><div class="chips" id="topics"></div>
@@ -176,21 +196,26 @@ export function panelHtml(): string {
   <div class="grid2" style="gap:12px"><div><h2>Difficulty</h2><div class="seg" id="diffs"></div></div><div><h2>Length</h2><div class="seg" id="durs"></div></div></div>
   <p class="sub" id="lenNote" style="margin-top:-8px"></p>
   <div><h2>Interviewer</h2><div class="seg" id="styles"></div></div>
+  <div><h2>How you'll answer</h2><div class="grid2" id="answers"></div></div>
   <button class="primary" id="generate">Generate question</button>
   <p class="sub" id="summary" style="text-align:center;margin-top:-6px"></p>
 </section>
 
 <section id="generating" class="screen" aria-label="Generating">
-  <h1>Building your question</h1><p class="sub" id="genSummary"></p>
+  <h1 id="genTitle">Building your question</h1><p class="sub" id="genSummary"></p>
   <div class="working" role="progressbar" aria-label="Building your question"><i></i></div>
   <p class="sub" id="genNote">This usually takes under a minute.</p>
 </section>
 
 <section id="preview" class="screen" aria-label="Question preview">
-  <div class="muted" style="font-size:11px;letter-spacing:.06em;text-transform:uppercase">Your question is ready</div>
+  <div class="muted" style="font-size:11px;letter-spacing:.06em;text-transform:uppercase" id="pvReady">Your question is ready</div>
   <h1 id="pvTitle"></h1>
   <div class="tags" id="pvTags"></div>
   <p id="pvSummary" style="margin:0;line-height:1.55"></p>
+  <div class="box" id="pvProject"><b>What I understood about your project</b><div class="sub" id="pvStats"></div>
+    <div id="pvUnderstood"></div>
+    <label class="small" for="pvCorrect" style="display:block;margin-top:8px">Anything I got wrong? <span class="muted">(optional, the interviewer will take it into account)</span></label>
+    <input type="text" id="pvCorrect" placeholder="e.g. The queue is Redis, not in-memory; I didn't write the frontend"></div>
   <div class="box" id="pvReal" style="display:none"><b>Before you start</b><div class="sub" id="pvRealText"></div></div>
   <div class="box hiddenbox" id="pvHidden" style="display:none"><svg class="lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><div><b id="pvHiddenCount"></b>
     <div class="sub">They run when you finish and count toward your score. You'll see what each one checked on the scorecard.</div></div></div>
@@ -225,7 +250,12 @@ export function panelHtml(): string {
     <div class="row" style="margin-top:6px"><button class="primary" id="offerYes">Give me a hint</button><button class="ghost" id="offerNo">More time</button></div></div>
   <div class="foot">
     <div id="speaking" role="status"><span class="wv" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-      <span style="flex:1">Interviewer is speaking. Click the mic to cut in.</span><button class="ghost" id="stopSpeak" style="min-height:28px">Stop</button></div>
+      <span style="flex:1">Interviewer is speaking. Click the mic to cut in.</span><button class="ghost" id="repeatSpeak" style="min-height:28px" title="Say it again from the start">Repeat</button><button class="ghost" id="stopSpeak" style="min-height:28px" title="Stop talking and let me answer">Skip</button></div>
+    <div id="pauseSend" role="status"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="var(--tint-border)" stroke-width="3"/><circle class="ring" cx="12" cy="12" r="9" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round" transform="rotate(-90 12 12)" stroke-dasharray="56.55" stroke-dashoffset="0"/><text class="n" x="12" y="15.5" text-anchor="middle" id="pauseN">3</text></svg>
+      <span style="flex:1;min-width:110px" id="pauseText">Sending your answer</span><span class="acts"><button class="ghost" id="pauseWait" style="min-height:28px">Wait, I'm not done</button><button class="ghost" id="pauseNow" style="min-height:28px">Send now</button></span></div>
+    <div class="box" id="speechCard" role="status"><b id="speechTitle">Talking needs VS Code Speech</b>
+      <div class="sub" id="speechText">It's a free extension from Microsoft that turns your voice into text on your computer. Nothing is sent anywhere.</div>
+      <div class="row" style="margin-top:6px"><button class="primary" id="speechInstall">Install VS Code Speech</button><button class="ghost" id="speechType">Type instead</button></div></div>
     <div id="tbNotice" role="status"></div>
     <div class="row"><button class="mode sel" data-mode="say">Talk to interviewer</button><button class="mode" data-mode="think">Think aloud (notes)</button></div>
     <div class="row" style="flex-wrap:nowrap"><label for="composer" style="position:absolute;left:-9999px">Message</label>
@@ -248,6 +278,7 @@ export function panelHtml(): string {
 <section id="score" class="screen" aria-label="Scorecard">
   <div class="row" style="flex-wrap:nowrap;gap:12px"><div class="overall" id="scOverall"></div>
     <div><h1 id="scVerdict"></h1><div class="sub" id="scMeta"></div></div></div>
+  <div id="scClaims"></div>
   <p id="scWhy" style="margin:0;line-height:1.5"></p>
   <div id="scReal" style="display:flex;flex-direction:column;gap:7px"></div>
   <div id="scHidden" aria-label="Hidden tests"></div>
@@ -277,12 +308,14 @@ export function panelHtml(): string {
 
   // Interview types (fields), their rounds and workspaces come from the core's catalog.json, sent by the extension.
   let CAT = null;
-  const CONVERSATION = ['concepts', 'behavioral'];
+  const CONVERSATION = ['concepts', 'behavioral', 'project'];
   const DIFFS = ['easy', 'medium', 'hard'], DURS = [30, 45, 60], STYLES = ['strict', 'friendly'];
   const LOCK_SVG = '<svg class="lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
 
   const saved = vscode.getState() || {};
-  let setup = Object.assign({ field: 'swe', round: '', role: '', topics: [], custom: '', language: 'Python', difficulty: 'medium', minutes: 45, style: 'strict', mode: 'practice', runCode: false }, saved.setup || {});
+  let setup = Object.assign({ field: 'swe', round: '', role: '', topics: [], custom: '', language: 'Python', difficulty: 'medium', minutes: 45, style: 'strict', mode: 'practice', runCode: false,
+                              answer: 'talk', projSrc: 'open', projUrl: '', projPart: '' }, saved.setup || {});
+  let hasFolder = true;
   if (!setup.round) setup.round = setup.kind || 'coding';   // setups saved by older versions had only a kind
   let langs = null, preview = null, lastSpec = null, state = null, receivedAt = 0, mode = 'say', notes = '', paused = false, lastCard = null, testsTotal = null;
 
@@ -342,8 +375,19 @@ export function panelHtml(): string {
     });
     $('topics').style.display = f.topics.length ? '' : 'none';
     $('customLabel').textContent = f.topics.length ? 'Or describe your own' : 'Topics to cover (optional)';
-    const conv = isConv(setup);
+    const conv = isConv(setup), proj = r.kind === 'project';
     $('langWrap').style.display = conv ? 'none' : '';
+    // Project rounds: your own code instead of topics.
+    $('projWrap').style.display = proj ? '' : 'none';
+    $('topics').parentElement.style.display = proj ? 'none' : '';
+    if (proj) {
+      if (!hasFolder && setup.projSrc === 'open') setup.projSrc = 'link';
+      $('projOpen').checked = setup.projSrc === 'open'; $('projLink').checked = setup.projSrc === 'link';
+      $('projOpen').disabled = !hasFolder;
+      $('projOpenNote').textContent = hasFolder ? 'Works for private projects too. Nothing in it is changed.' : 'Open your project folder in VS Code first, or use a link.';
+      $('projUrl').style.display = setup.projSrc === 'link' ? '' : 'none';
+      $('generate').textContent = 'Read my project';
+    } else $('generate').textContent = 'Generate question';
     if (langs && !conv) {
       const allowed = allowedLangs(setup);
       const list = langs.filter(l => !allowed || allowed.includes(l.name));
@@ -365,9 +409,17 @@ export function panelHtml(): string {
     $('runNote').textContent = setup.runCode ? "You can run your code, but you get no tests. Write your own." : 'You check your code by hand, as in many big-company rounds. It is run after the interview, for your scorecard.';
     $('lenNote').textContent = real ? '5 min introductions, ' + (setup.minutes - 10) + ' min coding, 5 min for your questions.' : '';
     chips($('styles'), STYLES.map(d => ({ id: d, label: cap(d) })), it => it.id === setup.style, it => setup.style = it.id);
+    chips($('answers'), [
+      { id: 'talk', html: '<b>🎙 Talk</b><span>The interviewer speaks and listens, like a real call. Your answer sends when you pause.</span>' },
+      { id: 'type', html: '<b>⌨️ Type</b><span>Read and type. You can still use the mic any time.</span>' },
+    ], it => it.id === setup.answer, it => setup.answer = it.id, 'card');
     $('summary').textContent = specSummary(setup);
   }
   $('custom').value = setup.custom;
+  $('projUrl').value = setup.projUrl || ''; $('projPart').value = setup.projPart || '';
+  for (const el of [$('projOpen'), $('projLink')]) el.onchange = () => { setup.projSrc = el.value; persist(); renderSetup(); if (el.value === 'link') $('projUrl').focus(); };
+  $('projUrl').addEventListener('input', () => { setup.projUrl = $('projUrl').value.trim(); persist(); });
+  $('projPart').addEventListener('input', () => { setup.projPart = $('projPart').value.trim(); persist(); });
   $('role').value = setup.role || '';
   $('role').addEventListener('input', () => { setup.role = $('role').value.trim(); persist(); $('summary').textContent = specSummary(setup); });
   $('custom').addEventListener('input', () => { setup.custom = $('custom').value.trim(); persist(); $('summary').textContent = specSummary(setup); });
@@ -379,6 +431,13 @@ export function panelHtml(): string {
     lastSpec = { round: setup.round, kind: r.kind, field: setup.field, role: setup.field === 'other' ? setup.role : '',
                  language: isConv(setup) ? null : setup.language, topics: setup.topics, customTopic: setup.custom,
                  difficulty: setup.difficulty, minutes: setup.minutes, mode: isReal(setup) ? 'real' : 'practice', runCode: isReal(setup) && !!setup.runCode, ...extra };
+    if (r.kind === 'project') {
+      if (setup.projSrc === 'link' && !/^https:\\/\\/(github\\.com|gitlab\\.com|bitbucket\\.org)\\/[^/\\s]+\\/[^/\\s]+/.test(setup.projUrl)) {
+        $('summary').textContent = 'Paste a link like https://github.com/you/your-project, or pick the folder open in VS Code.'; $('projUrl').focus(); return;
+      }
+      Object.assign(lastSpec, { topics: [], customTopic: '', projectSource: setup.projSrc, project: setup.projSrc === 'link' ? setup.projUrl : '', projectPart: setup.projPart });
+    }
+    $('genTitle').textContent = r.kind === 'project' ? 'Reading your project' : 'Building your question';
     $('genSummary').textContent = specSummary(setup);
     $('genNote').textContent = 'This usually takes under a minute.';
     clearTimeout(genTimer);
@@ -389,7 +448,7 @@ export function panelHtml(): string {
   $('generate').onclick = () => generate();
   $('regen').onclick = () => generate({ avoid: preview ? [preview.title] : [] });
   $('back').onclick = () => show('setup');
-  $('start').onclick = () => { $('start').disabled = true; send('startInterview', { id: preview.id, style: setup.style, preview }); };
+  $('start').onclick = () => { $('start').disabled = true; talk.session(setup.answer === 'talk'); send('startInterview', { id: preview.id, style: setup.style, answer: setup.answer, preview, correction: preview.project ? $('pvCorrect').value.trim() : '' }); };
 
   // ---- interview ----
   const REPLAY_SVG = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>';
@@ -422,10 +481,39 @@ export function panelHtml(): string {
   const tip = (t) => { $('voiceTip').textContent = t || ''; $('voiceTip').style.display = t ? 'block' : 'none'; };
   $('mic').onclick = () => {
     // Clicking the mic while the interviewer talks cuts it off, like interrupting on a call.
-    if (talk.speaking()) { talk.stop(); if (!listening) send('voiceStart', { mode }); return; }
+    if (talk.speaking()) { talk.stop(); if (!listening) send('voiceStart', { mode, talkSession: talk.inSession() }); return; }
     if (listening) send('voiceStop');
-    else send('voiceStart', { mode });
+    else send('voiceStart', { mode, talkSession: talk.inSession() });
   };
+
+  // ---- send after a pause: in Talk mode the answer goes when the candidate stops talking ----
+  const autoSend = (() => {
+    const LEN = 56.55;  // the ring's length: 2 * pi * 9
+    let wait = null, tick = null;
+    function clear() { clearTimeout(wait); clearInterval(tick); wait = tick = null; $('pauseSend').classList.remove('on'); }
+    function active() { return talk.pauseSecs() > 0 && talk.handsFree() && mode === 'say' && listening && !paused; }
+    // Each new piece of speech restarts the wait. After a second of quiet a coral ring counts down the rest.
+    function heard(text) {
+      clear();
+      if (!text || !active()) return;
+      wait = setTimeout(() => {
+        const total = Math.max(1, talk.pauseSecs() - 1) * 1000, ends = Date.now() + total;
+        $('pauseSend').classList.add('on');
+        const draw = () => {
+          const left = Math.max(0, ends - Date.now());
+          $('pauseN').textContent = String(Math.ceil(left / 1000));
+          document.querySelector('#pauseSend .ring').setAttribute('stroke-dashoffset', String(LEN * (1 - left / total)));
+          if (left <= 0) { clear(); send('voiceStop'); }
+        };
+        draw(); tick = setInterval(draw, 100);
+      }, Math.min(1000, talk.pauseSecs() * 1000));
+    }
+    $('pauseWait').onclick = () => { clear(); send('voiceRefocus'); tip("Take your time. It sends after your next pause, or click the mic to send now."); };
+    $('pauseNow').onclick = () => { clear(); send('voiceStop'); };
+    $('speechInstall').onclick = () => send('installSpeech');
+    $('speechType').onclick = () => { $('speechCard').classList.remove('on'); setup.answer = 'type'; persist(); talk.session(false); };
+    return { heard, clear };
+  })();
 
   // ---- talk-back: the interviewer reads its replies aloud ----
   ${speakable.toString()}
@@ -434,6 +522,11 @@ export function panelHtml(): string {
     let tb = { enabled: false, handsFree: false, rate: 1, voice: '', engine: 'auto' };
     let sys = { available: false, voices: [], hint: '' };
     let panelVoices = [], panelBroken = false, queue = [], cur = null, seq = 0;
+    // Talk mode ("How you'll answer: Talk") turns on speaking and hands-free listening for this interview only,
+    // without changing the saved settings. micOk is false while VS Code Speech is missing.
+    let sess = { speak: false, hands: false }, micOk = true, pauseSecs = 3, last = null;
+    const on = () => tb.enabled || sess.speak;
+    const hands = () => tb.handsFree || sess.hands;
     const RATES = [[0.85, 'Slower'], [1, 'Normal'], [1.25, 'Faster']];
     function loadVoices() {
       try { panelVoices = synth ? synth.getVoices() : []; } catch { panelVoices = []; }
@@ -465,14 +558,21 @@ export function panelHtml(): string {
       return out;
     }
     function enqueue(raw, el) {
-      if (!tb.enabled || paused) return;
+      if (el) last = { raw, el };
+      if (!on() || paused) return;
       const text = speakable(raw); if (!text) return;
       queue.push({ text, el });
       if (!cur) next();
     }
-    function replay(raw, el) {
+    function replay(raw, el, listenAfter = false) {
       const text = speakable(raw); if (!text) return;
-      stop(); queue = [{ text, el, replay: true }]; next();
+      stop(); queue = [{ text, el, replay: !listenAfter }]; next();
+    }
+    // Starts listening for the answer, in Talk mode.
+    function listen() {
+      if (!on() || !hands() || !micOk || paused || listening || !$('interview').classList.contains('on')) return;
+      if (mode !== 'say') document.querySelector('.mode[data-mode="say"]').click();
+      send('voiceStart', { mode: 'say', talkSession: sess.speak });
     }
     function next() {
       cur = queue.shift() || null;
@@ -510,10 +610,7 @@ export function panelHtml(): string {
       if (!ok && error) notice(error);
       if (queue.length) return next();
       // Hands-free: when it finishes talking, start listening for the answer (Talk mode).
-      if (ok && tb.enabled && tb.handsFree && !wasReplay && !paused && !listening && $('interview').classList.contains('on')) {
-        if (mode !== 'say') document.querySelector('.mode[data-mode="say"]').click();
-        send('voiceStart', { mode: 'say' });
-      }
+      if (ok && !wasReplay) listen();
     }
     function stop() {
       seq++; queue = [];
@@ -531,9 +628,9 @@ export function panelHtml(): string {
     }
     function set(key, value) { tb[key] = value; send('talkBackSet', { key, value }); renderMenu(); }
     function renderMenu() {
-      $('tbBtn').classList.toggle('on', tb.enabled);
-      $('tbBtn').title = tb.enabled ? 'Interviewer voice: on' : 'Interviewer voice: off';
-      $('tbOn').checked = tb.enabled; $('tbHands').checked = tb.handsFree;
+      $('tbBtn').classList.toggle('on', on());
+      $('tbBtn').title = on() ? 'Interviewer voice: on' : 'Interviewer voice: off';
+      $('tbOn').checked = on(); $('tbHands').checked = hands();
       $('tbRates').innerHTML = '';
       for (const [r, label] of RATES) {
         const b = document.createElement('button'); b.type = 'button'; b.textContent = label;
@@ -556,16 +653,24 @@ export function panelHtml(): string {
     };
     $('tbDone').onclick = () => { $('tbMenu').classList.remove('open'); $('tbBtn').setAttribute('aria-expanded', 'false'); $('tbBtn').focus(); };
     $('tbMenu').addEventListener('keydown', e => { if (e.key === 'Escape') $('tbDone').onclick(); });
-    $('tbOn').onchange = () => { set('enabled', $('tbOn').checked); if (!tb.enabled) stop(); notice(''); };
-    $('tbHands').onchange = () => set('handsFree', $('tbHands').checked);
+    $('tbOn').onchange = () => { if (!$('tbOn').checked) sess.speak = false; set('enabled', $('tbOn').checked); if (!on()) stop(); notice(''); };
+    $('tbHands').onchange = () => { if (!$('tbHands').checked) sess.hands = false; set('handsFree', $('tbHands').checked); };
     $('tbVoice').onchange = () => set('voice', $('tbVoice').value);
     $('tbTest').onclick = () => replay("Hi, I'm your interviewer. This is how I sound.", null);
-    $('stopSpeak').onclick = () => stop();
+    // Skip: stop talking and listen for the answer. Repeat: say the last question again from the start.
+    $('stopSpeak').onclick = () => { stop(); listen(); };
+    $('repeatSpeak').onclick = () => { if (last) replay(last.raw, last.el, true); };
     return {
-      speaking, enqueue, replay, stop, notice, done,
+      speaking, enqueue, replay, stop, notice, done, listen,
+      handsFree: hands,
+      pauseSecs: () => pauseSecs,
+      session(v) { sess = { speak: v, hands: v }; micOk = true; renderMenu(); },
+      inSession: () => sess.speak,
+      setMic(ok) { micOk = ok; },
       settings(ev) {
         tb = Object.assign(tb, ev.settings || {}); sys = ev.system || sys;
-        if (!tb.enabled) stop();
+        if (typeof ev.sendAfterPause === 'number') pauseSecs = Math.max(0, ev.sendAfterPause);
+        if (!on()) stop();
         renderMenu();
         if (ev.justEnabled) notice('The interviewer will now read its replies aloud. Turn it off or change the voice with the speaker button at the top.');
       },
@@ -578,7 +683,7 @@ export function panelHtml(): string {
   $('pauseBtn').onclick = $('pauseLink').onclick = () => send('pause');
   $('resume').onclick = () => send('resume');
   $('saveLater').onclick = () => send('saveForLater');
-  $('resumeSaved').onclick = () => send('resumeSaved');
+  $('resumeSaved').onclick = () => { talk.session(setup.answer === 'talk'); send('resumeSaved', { answer: setup.answer }); };
   $('discardSaved').onclick = () => send('discardSaved');
   function renderSaved(sv) {
     $('savedCard').style.display = sv ? '' : 'none';
@@ -635,6 +740,7 @@ export function panelHtml(): string {
   }
   setInterval(render, 1000);
   function setPaused(p) {
+    if (p) autoSend.clear();
     if (p && !paused) talk.stop();
     paused = p;
     $('pause').style.display = p ? 'flex' : 'none';
@@ -656,9 +762,38 @@ export function panelHtml(): string {
       '<div class="dim" title="' + esc(v.evidence) + '"><div class="row"><span>' + esc(k.replace(/_/g, ' ')) + '</span><span class="spacer"></span><span class="muted">' + v.score + ' / 4</span></div>' +
       '<div class="track"><div class="fill' + (v.score < 3 ? ' low' : '') + '" style="width:' + (v.score * 25) + '%"></div></div></div>').join('');
     renderHidden(card.hidden_tests);
+    renderClaims(card.claims);
     $('scFocus').textContent = card.next_focus || '';
     $('practise').style.display = card.next_focus ? '' : 'none';
     show('score');
+  }
+  // Project rounds: what the candidate said about their code, next to what the code shows.
+  function renderClaims(list) {
+    const box = $('scClaims');
+    if (!list || !list.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
+    const off = list.filter(c => c.verdict !== 'matches').length;
+    box.innerHTML = '<div class="row"><b>What you said vs what the code shows</b><span class="spacer"></span><span class="muted">' +
+      (off ? off + ' of ' + list.length + " didn't match" : 'all ' + list.length + ' matched') + '</span></div>' +
+      list.map(c => {
+        const mark = c.verdict === 'matches' ? '<span class="res ok" aria-label="matches">✓</span>'
+          : '<span class="res bad" aria-label="' + (c.verdict === 'partly' ? 'partly matches' : "doesn't match") + '">' + (c.verdict === 'partly' ? '~' : '✕') + '</span>';
+        return '<div class="claim">' + mark + '<div><div class="said">“' + esc(c.said) + '”</div><div>' + esc(c.code_shows) + '</div>' +
+          (c.where ? '<div class="where">' + esc(c.where) + '</div>' : '') + '</div></div>';
+      }).join('');
+    box.style.display = 'block';
+  }
+  // A small, safe Markdown subset for the project summary: paragraphs, bullet lists, **bold** and code spans.
+  function mdLite(md) {
+    const inline = (t) => esc(t).replace(/\\*\\*(.+?)\\*\\*/g, '<b>$1</b>').replace(/\x60([^\x60]+)\x60/g, '<code>$1</code>');
+    const out = []; let list = false;
+    for (const line of String(md || '').split('\\n')) {
+      const m = line.match(/^\\s*[-*]\\s+(.*)/);
+      if (m) { if (!list) { out.push('<ul>'); list = true; } out.push('<li>' + inline(m[1]) + '</li>'); continue; }
+      if (list) { out.push('</ul>'); list = false; }
+      if (line.trim()) out.push('<p>' + inline(line.replace(/^#+\\s*/, '')) + '</p>');
+    }
+    if (list) out.push('</ul>');
+    return out.join('');
   }
   function renderFound(real) {
     if (!real) { $('scReal').innerHTML = ''; return; }
@@ -706,8 +841,19 @@ export function panelHtml(): string {
         }
         $('pvHidden').style.display = preview.hiddenTests && !rl ? 'flex' : 'none';
         $('pvHiddenCount').textContent = preview.hiddenTests + ' hidden tests';
+        $('pvProject').classList.toggle('on', !!preview.project);
+        $('pvReady').textContent = preview.project ? 'Your round is ready' : 'Your question is ready';
+        if (preview.project) {
+          const p = preview.project;
+          $('pvStats').textContent = 'Read ' + p.name + ': ' + p.files + ' files, ' + p.lines.toLocaleString() + ' lines of code' +
+            (p.languages.length ? ' (' + p.languages.join(', ') + ')' : '') + (p.commits ? ', ' + p.commits + ' recent commits' : '') +
+            (p.skipped ? '. Skipped ' + p.skipped + ' files: dependencies, build output, binaries and secrets.' : '.');
+          $('pvUnderstood').innerHTML = mdLite(p.understood || preview.summary);
+          $('pvCorrect').value = '';
+        }
         $('start').disabled = false;
         show('preview'); break;
+      case 'projectFolder': hasFolder = !!ev.open; renderSetup(); break;
       case 'reset':
         talk.stop(); talk.notice(''); $('log').innerHTML = ''; notes = ''; state = null; testsTotal = null; $('testsBadge').textContent = '-'; $('testsBadge').className = 'badge';
         $('ivTitle').textContent = ev.title || (preview && preview.title) || ''; setPaused(false); show('interview'); break;
@@ -736,16 +882,29 @@ export function panelHtml(): string {
       case 'scorecard': setPaused(false); renderScore(ev.card); break;
       case 'voice':
         listening = ev.state === 'listening' || ev.state === 'silent';
+        if (!listening) autoSend.clear();
         $('mic').classList.toggle('rec', listening);
         $('mic').title = listening ? 'Stop and send' : 'Speak instead of typing';
         if (ev.state === 'listening') tip(ev.mode === 'think'
           ? 'Listening. Think out loud: each pause adds what you said to your notes. Click the mic to stop.'
+          : talk.pauseSecs() > 0 && talk.handsFree() ? 'Listening. Your answer sends when you pause, or click the mic to send it now.'
           : 'Listening. Speak, then click the mic to send.');
         else if (ev.state === 'silent') tip("Not hearing anything? Voice uses VS Code's dictation: on first use VS Code may ask to download its speech model, or to install the free “VS Code Speech” extension. You can also type in the “Speak here” editor.");
         else if (ev.state === 'unavailable') tip("Voice input isn't available in this VS Code: install the free “VS Code Speech” extension, or type instead.");
         else tip('');
         break;
-      case 'voiceText': if (mode === 'say') $('composer').value = ev.text; break;
+      case 'voiceText': if (mode === 'say') { $('composer').value = ev.text; autoSend.heard(ev.text); } break;
+      case 'speechStatus':
+        // Talk mode needs VS Code Speech for listening. Without it the interviewer still talks; answers are typed.
+        talk.setMic(!!ev.ok);
+        $('speechCard').classList.toggle('on', !ev.ok);
+        $('speechInstall').disabled = !!ev.installing;
+        $('speechInstall').textContent = ev.installing ? 'Installing...' : 'Install VS Code Speech';
+        $('speechText').textContent = ev.failed
+          ? "Couldn't install it here (" + ev.failed + "). You can install “VS Code Speech” from the Extensions view, or type your answers."
+          : "It's a free extension from Microsoft that turns your voice into text on your computer. Nothing is sent anywhere.";
+        if (ev.ok && ev.justInstalled) { tip("VS Code Speech is ready. Answer out loud when the interviewer asks."); if (!talk.speaking()) talk.listen(); }
+        break;
       case 'voiceDone': {
         const was = mode; mode = ev.mode; $('composer').value = ev.text; submit(); mode = was;
         if (ev.live) tip('Added to your notes. Keep talking, or click the mic to stop.');

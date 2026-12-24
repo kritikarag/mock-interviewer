@@ -197,5 +197,5 @@ def test_concepts_round_saves_and_resumes(tmp_path):
 def test_conversation_formats_have_full_rubrics():
     for kind in CONVERSATION:
         f = get_format(kind, 45)
-        assert f.uses_tests is False and len(f.stages) == 5 and {"independence", "time"} <= set(f.rubric)
+        assert f.uses_tests is False and 5 <= len(f.stages) <= 6 and {"independence", "time"} <= set(f.rubric)
         assert abs(sum(s.budget_s for s in f.stages) - 45 * 60) <= 3 * 60

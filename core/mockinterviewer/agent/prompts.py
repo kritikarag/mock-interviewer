@@ -95,6 +95,13 @@ The problem is called "{challenge.title}". Language: {challenge.language or 'see
 
 
 def _look_rules(fmt: Format) -> str:
+    if fmt.kind == "project":
+        return ("- The candidate's project is open to you through read-only tools: list_project_files, read_project_file, "
+                "search_project. Look before you claim anything about their code.\n"
+                "- show_code opens a file in the candidate's editor with lines highlighted: call it before asking about specific code.\n"
+                "- check_claim records whether something they said matches the code. Call it for every checkable claim you look up.\n"
+                "- Never give hints unless the candidate has accepted one. When they have, call give_hint with the next allowed level.\n"
+                "- Never read out the plan's strong-answer points or answer a question for them.")
     if fmt.kind in CONVERSATION:
         return ("- There is no code in this round. Use get_session_state for time and the candidate's notes.\n"
                 "- Never give hints unless the candidate has accepted one. When they have, call give_hint with the next allowed level.\n"
@@ -125,6 +132,8 @@ Return ONLY a JSON object, no prose before or after, with exactly this shape:
 }
 Scale: 1 = missing or wrong, 2 = partial or needed heavy help, 3 = solid, 4 = strong and unprompted.
 Every score needs evidence. If there is no evidence for a dimension, score it 1 and say so.
+If the evidence has "claims" (things the candidate said about their own project, checked against its code), use them
+as the main evidence for accuracy and code knowledge: cite what they said and what the code shows.
 If the evidence has "hidden_tests" (tests the candidate never saw, run on their final code), treat them as the main
 evidence of whether the solution is correct and handles edge cases: cite the passed count and name what the failed ones
 checked. A failed hidden test that a careful candidate would have thought of is also evidence about their testing.

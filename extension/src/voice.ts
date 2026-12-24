@@ -8,8 +8,8 @@
 // - Talk mode: what you say appears in the message box live; click the mic again to send it.
 // - Think aloud: every pause of a few seconds sends what you said so far to your notes, while you keep talking.
 //
-// Dictation is built into VS Code desktop (it downloads a small on-device model on first use); on some systems
-// it needs the free "VS Code Speech" extension. You can always type in the "Speak here" editor too.
+// Dictation needs the free "VS Code Speech" extension (it runs on your computer); Talk mode offers to install it.
+// You can always type in the "Speak here" editor too.
 import * as vscode from 'vscode';
 
 const DICTATION = 'workbench.action.editorDictation.start';
@@ -38,7 +38,8 @@ export class Voice implements vscode.Disposable {
     this.sent = 0;
     this.heard = false;
     await vscode.workspace.fs.createDirectory(this.storage);
-    const uri = vscode.Uri.joinPath(this.storage, 'Speak here.md');
+    // Plain text, not Markdown: some VS Code builds open a Markdown preview beside a .md file.
+    const uri = vscode.Uri.joinPath(this.storage, 'Speak here.txt');
     await vscode.workspace.fs.writeFile(uri, new Uint8Array());
     const doc = await vscode.workspace.openTextDocument(uri);
     this.doc = doc;
@@ -70,6 +71,16 @@ export class Voice implements vscode.Disposable {
     }
     // If nothing arrives, say how to turn dictation on, without stopping: typing in the editor still works.
     setTimeout(() => { if (this.listening && !this.heard) this.post({ type: 'voice', state: 'silent' }); }, 8000);
+  }
+
+  /** Go back to listening after a click in the panel took focus away (dictation belongs to the focused editor). */
+  async refocus(): Promise<void> {
+    const doc = this.doc;
+    if (!doc) return;
+    const editor = await vscode.window.showTextDocument(doc, { viewColumn: vscode.ViewColumn.Beside, preview: false });
+    const end = doc.positionAt(doc.getText().length);
+    editor.selection = new vscode.Selection(end, end);
+    try { await vscode.commands.executeCommand(DICTATION); } catch { /* typing still works */ }
   }
 
   /** Stop listening. With send=true, what was said goes to the interviewer (talk) or the notes (think aloud).

@@ -26,6 +26,7 @@ from .content.bughunt import Challenge
 from .engine.clock import SessionClock
 from .engine.hints import HintLadder
 from .engine.struggle import StruggleConfig, StruggleDetector
+from .content.project import ProjectReader
 from .formats import CONVERSATION, Format, get as get_format, realistic
 from .guards import guard_spoilers
 from .llm.base import LLMClient
@@ -52,6 +53,7 @@ class Session:
         clock: Callable[[], float] = time.time,
         data_dir: Path = DATA_DIR,
         minutes: int | None = None,
+        candidate_note: str = "",
     ):
         self.challenge = challenge
         self.grader_llm = grader_llm
@@ -62,6 +64,10 @@ class Session:
         self.now = clock
         self.data_dir = data_dir
         self.minutes, self.style, self.stuck_minutes = minutes, style, stuck_minutes
+        # Project rounds: read-only access to the candidate's own code, and what they said about it vs what it shows.
+        self.project = ProjectReader(challenge.project_root, challenge.project_name or "") if challenge.project_root else None
+        self.claims: list[dict] = []
+        self.candidate_note = candidate_note.strip()[:2000]
 
         t0 = self.now()
         self.clock = SessionClock(self.format.stages, started_at=t0)
@@ -85,7 +91,9 @@ class Session:
         self._turn_lock = threading.Lock()   # one agent turn at a time
         self._end_lock = threading.Lock()    # one grading at a time
 
-        self.interviewer = Interviewer(interviewer_llm, interviewer_system(challenge, style, self._load_profile(), self.format), build_tools(self))
+        self.interviewer = Interviewer(interviewer_llm, interviewer_system(challenge, style, self._load_profile(), self.format), build_tools(self),
+                                       # project rounds read a lot of code with tools: keep more turns so the pitch isn't forgotten
+                                       max_history=100 if self.project is not None else 40)
         self.interviewer_label = interviewer_llm.label
 
     # ---- helpers the tools use ----------------------------------------------
@@ -148,6 +156,14 @@ class Session:
             shutil.rmtree(self._copy_dir("final").parent, ignore_errors=True)
             self._agent_turn("The interview has started. Greet the candidate and ask them to introduce themselves. "
                              "Don't mention the problem yet.")
+            return
+        if self.format.kind == "project":
+            note = (f" Before starting, the candidate corrected your summary of their project: \"{self.candidate_note}\". "
+                    "Take that into account.") if self.candidate_note else ""
+            self._agent_turn(
+                "The session has started. Greet the candidate in one line, say you've read their project and this round "
+                "is about it, then open the first stage with its question. Keep it short and natural." + note
+            )
             return
         if self.format.kind in CONVERSATION:
             self._agent_turn(
@@ -286,12 +302,16 @@ class Session:
         evidence = self._evidence()
         if hidden_results is not None:
             evidence["hidden_tests"] = hidden_results
+        if self.project is not None:
+            evidence["claims"] = self.claims
         card = grade(self.grader_llm, evidence, self.format.rubric, notes=realistic.GRADER_NOTES if self.real else "")
         if self.real:
             card["decision"] = realistic.DECISIONS[card["overall"]]
             card["real"] = self._real_summary()
         if hidden_results is not None:
             card["hidden_tests"] = hidden_results
+        if self.project is not None:
+            card["claims"] = self.claims
         path = self._save(card, evidence)
         from .saved import discard
         discard(self.data_dir)  # a finished interview can't be resumed

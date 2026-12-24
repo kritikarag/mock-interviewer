@@ -48,8 +48,9 @@ def trim_history(history: list[Msg], keep_first: int = 1, max_len: int = MAX_HIS
 
 
 class Interviewer:
-    def __init__(self, llm: LLMClient, system: str, tools: dict[str, Tool]):
+    def __init__(self, llm: LLMClient, system: str, tools: dict[str, Tool], max_history: int = MAX_HISTORY):
         self.llm = llm
+        self.max_history = max_history
         self.system = system
         self.tools = tools
         self.history: list[Msg] = []
@@ -66,7 +67,7 @@ class Interviewer:
             return "\n\n".join(t for t in [*said, last.strip()] if t)
 
         for step in range(1, MAX_STEPS + 1):
-            self.history = trim_history(self.history)
+            self.history = trim_history(self.history, max_len=self.max_history)
             reply = self.llm.complete(self.system, self.history, specs)
             self.history.append(AssistantMsg(reply.text, reply.tool_calls))
             if not reply.tool_calls:

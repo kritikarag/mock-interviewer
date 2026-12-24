@@ -147,6 +147,7 @@ def main() -> None:
             topics=list(p.get("topics") or []), custom_topic=(p.get("customTopic") or "").strip()[:200],
             difficulty=p.get("difficulty", "medium"), minutes=int(p.get("minutes", 45)),
             focus=(p.get("focus") or "")[:500], gaps=top_gaps(), avoid_titles=list(p.get("avoid") or [])[:10],
+            project=str(p.get("project") or "")[:1000], project_part=str(p.get("projectPart") or "")[:300],
             mode="real" if p.get("mode") == "real" else "practice", run_code=bool(p.get("runCode")),
         )
         root = Path(p["workspaceRoot"]) if p.get("workspaceRoot") else DATA_DIR / "workspaces"
@@ -169,6 +170,7 @@ def main() -> None:
             test_command=p.get("testCommand") or None,
             style=p.get("style", "strict"),
             stuck_minutes=float(p.get("stuckMinutes", 10)),
+            candidate_note=str(p.get("correction") or ""),
             minutes=minutes,
         )
         state["session"] = s

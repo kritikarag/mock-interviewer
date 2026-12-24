@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from types import ModuleType
 
 from ..engine.clock import Stage
-from . import algorithms, behavioral, coding, concepts, debugging, review
+from . import algorithms, behavioral, coding, concepts, debugging, project, review
 
 DEFAULT_MINUTES = 45
 
@@ -24,10 +24,10 @@ class Format:
     uses_tests: bool
 
 
-_MODULES: dict[str, ModuleType] = {m.KIND: m for m in (coding, algorithms, debugging, review, concepts, behavioral)}
+_MODULES: dict[str, ModuleType] = {m.KIND: m for m in (coding, algorithms, debugging, review, concepts, behavioral, project)}
 KINDS = list(_MODULES)
 # Rounds with no code: the candidate talks (or types) and the generator writes a question plan, not files and tests.
-CONVERSATION = {"concepts", "behavioral"}
+CONVERSATION = {"concepts", "behavioral", "project"}
 
 
 def get(kind: str, minutes: int | None = None) -> Format:

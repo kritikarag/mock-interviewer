@@ -18,6 +18,8 @@ let view: vscode.WebviewView | undefined;
 let ticker: NodeJS.Timeout | undefined;
 let active: { folder: string; files: string[] } | undefined;
 let paused = false;
+let real = false;    // a real interview: the clock and the interviewer run it
+let locked = false;  // its coding time is over
 const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
 
 export function activate(ctx: vscode.ExtensionContext) {
@@ -53,11 +55,13 @@ export function activate(ctx: vscode.ExtensionContext) {
     core.on('llm.complete', (p) => complete(ctx, p));
     core.on('event', (ev) => {
       post(ev);
+      if (ev.type === 'problem') void openProblem();
       if (ev.type === 'state') onState(ev.state);
       if (ev.type === 'offer') status.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
       if (ev.type === 'scorecard') {
         stopTicker();
         active = undefined;
+        real = locked = false;
         setContext(false, false);
         status.hide();
         post({ type: 'saved', summary: null });  // grading deletes the save point
@@ -69,12 +73,33 @@ export function activate(ctx: vscode.ExtensionContext) {
 
   const onState = (state: any) => {
     updateStatus(state);
+    if (state.real && state.locked && !locked) {
+      locked = true;
+      void lockFiles();
+    }
     if (!!state.paused !== paused) {
       paused = !!state.paused;
       setContext(true, paused);
       if (paused) { void voice.stop('keep'); systemVoice.stop(); }  // a pause also stops listening and talking; what you said is kept, not sent
       paused ? hideChallengeFiles() : showChallengeFiles();
     }
+  };
+
+  // The candidate's own files, to open when a real interview's problem is given.
+  let startFiles: string[] = [];
+  const openProblem = async () => {
+    if (!active) return;
+    active.files = filesToOpen(['PROBLEM.md', ...startFiles.filter((f) => f !== 'PROBLEM.md')]);
+    if (!paused) await showChallengeFiles();
+  };
+
+  const startTicker = (c: PythonCore) => {
+    stopTicker();
+    // A real interview's clock ends stages by itself, so it's checked more often, with the latest code on disk.
+    ticker = setInterval(async () => {
+      if (real) await saveChallengeFiles();
+      c.request('session.tick').catch(() => undefined);
+    }, real ? 5_000 : 15_000);
   };
 
   const generate = async (spec: any) => {
@@ -91,7 +116,11 @@ export function activate(ctx: vscode.ExtensionContext) {
   const startInterview = async (m: any) => {
     const c = await ensureCore();
     const cfg = vscode.workspace.getConfiguration('mockInterviewer');
-    active = { folder: m.preview.folder, files: filesToOpen(m.preview?.files ?? []) };
+    real = m.preview.mode === 'real';
+    locked = false;
+    // A real interview opens no files until the interviewer gives the problem.
+    active = { folder: m.preview.folder, files: real ? [] : filesToOpen(m.preview?.files ?? []) };
+    startFiles = m.preview?.files ?? [];
     post({ type: 'reset', title: m.preview.title });
     paused = false;
     setContext(true, false);
@@ -102,15 +131,14 @@ export function activate(ctx: vscode.ExtensionContext) {
       stuckMinutes: cfg.get('stuckMinutes'),
       style: m.style ?? cfg.get('style'),
     });
-    stopTicker();
-    ticker = setInterval(() => c.request('session.tick').catch(() => undefined), 15_000);
+    startTicker(c);
   };
 
   const endLocalSession = () => {
     void voice.stop(false);
     stopTicker();
     active = undefined;
-    paused = false;
+    paused = real = locked = false;
     setContext(false, false);
     status.hide();
   };
@@ -128,16 +156,17 @@ export function activate(ctx: vscode.ExtensionContext) {
   const resumeSaved = async () => {
     const saved: any = await call('saved.get');
     if (!saved) { post({ type: 'saved', summary: null }); return; }
-    active = { folder: saved.folder, files: filesToOpen(saved.files) };
+    real = saved.mode === 'real';
+    locked = false;
+    startFiles = saved.files;
+    active = { folder: saved.folder, files: real && !saved.files.includes('PROBLEM.md') ? [] : filesToOpen(saved.files) };
     paused = true;  // it comes back paused; the files open when you press Resume
     setContext(true, true);
     post({ type: 'reset', title: saved.title });
     const res = await call('session.resumeSaved');
     if (!res) { endLocalSession(); post({ type: 'showSetup' }); return; }
     post({ type: 'saved', summary: null });
-    const c = await ensureCore();
-    stopTicker();
-    ticker = setInterval(() => c.request('session.tick').catch(() => undefined), 15_000);
+    startTicker(await ensureCore());
   };
 
   const call = async (method: string, params: object = {}) => {
@@ -192,11 +221,11 @@ export function activate(ctx: vscode.ExtensionContext) {
               if (['enabled', 'handsFree', 'rate', 'voice'].includes(m.key)) await writeSetting(m.key, m.value);
               return;
             case 'voiceStop': return voice.stop(true);
-            case 'message': return call('session.message', { text: m.text });
+            case 'message': if (real) await saveChallengeFiles(); return call('session.message', { text: m.text });
             case 'notes': return call('session.notes', { text: m.text });
             case 'acceptHint': status.backgroundColor = undefined; return call('session.acceptHint');
             case 'declineOffer': status.backgroundColor = undefined; return call('session.declineOffer');
-            case 'runTests': return call('session.runTests');
+            case 'runTests': if (real) await saveChallengeFiles(); return call('session.runTests');
             case 'nextStage': return call('session.nextStage');
           }
         });
@@ -226,6 +255,7 @@ export function activate(ctx: vscode.ExtensionContext) {
     vscode.commands.registerCommand('mockInterviewer.end', async () => {
       stopTicker();
       try {
+        if (real && !locked) await saveChallengeFiles();
         await (await ensureCore()).request('session.end');
       } catch (e: any) {
         vscode.window.showErrorMessage(`Grading failed: ${e?.message ?? e}`);
@@ -252,6 +282,27 @@ function filesToOpen(files: string[]): string[] {
   const main = code.find((f) => f.startsWith('src/') && !/\.(h|hpp)$/i.test(f)) ?? code[0]
     ?? files.find((f) => f !== 'PROBLEM.md');
   return ['PROBLEM.md', ...(main ? [main] : [])];
+}
+
+function inChallenge(uri: vscode.Uri): boolean {
+  return !!active && uri.scheme === 'file' && path.resolve(uri.fsPath).startsWith(path.resolve(active.folder) + path.sep);
+}
+
+async function saveChallengeFiles() {
+  if (locked) return;
+  for (const d of vscode.workspace.textDocuments) if (d.isDirty && inChallenge(d.uri)) await d.save();
+}
+
+// Coding time is over: make the open code read-only. The core has already kept a copy to grade, so this is only
+// so that nobody spends their last minutes on edits that don't count.
+async function lockFiles() {
+  if (!active) return;
+  for (const rel of active.files.filter((f) => f !== 'PROBLEM.md')) {
+    try {
+      await vscode.window.showTextDocument(vscode.Uri.file(path.join(active.folder, rel)), { viewColumn: vscode.ViewColumn.One });
+      await vscode.commands.executeCommand('workbench.action.files.setActiveEditorReadonlyInSession');
+    } catch { /* closed or not available: the kept copy still decides */ }
+  }
 }
 
 function setContext(isActive: boolean, isPaused: boolean) {
@@ -293,12 +344,13 @@ async function showChallengeFiles() {
 function updateStatus(state: any) {
   const cur = state.stages.find((s: any) => s.id === state.current_stage);
   const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  const left = state.real ? state.left_s : undefined;
   status.text = state.paused
     ? `$(debug-pause) Interview paused`
-    : `$(clock) ${cur.name} ${mmss(cur.elapsed_s)} / ${mmss(cur.budget_s)}`;
+    : left !== undefined ? `$(clock) ${cur.name}, ${mmss(left)} left` : `$(clock) ${cur.name} ${mmss(cur.elapsed_s)} / ${mmss(cur.budget_s)}`;
   status.command = 'mockInterviewer.togglePause';
   status.tooltip = state.paused ? 'Resume the interview' : 'Pause the interview (Ctrl+Alt+P)';
-  status.color = !state.paused && cur.overrun_s > 0 ? new vscode.ThemeColor('errorForeground') : undefined;
+  status.color = !state.paused && (left !== undefined ? left <= 300 : cur.overrun_s > 0) ? new vscode.ThemeColor('errorForeground') : undefined;
   status.show();
 }
 

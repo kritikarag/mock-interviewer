@@ -16,6 +16,13 @@ class Snapshot:
         self.sandbox = sandbox
         self.files = {rel: sandbox.read(rel) for rel in sandbox.list_files()}
 
+    @classmethod
+    def of(cls, sandbox: Sandbox, files: dict[str, str]) -> "Snapshot":
+        """Compare another folder (a kept copy of the code) with the same starting files."""
+        s = cls.__new__(cls)
+        s.sandbox, s.files = sandbox, files
+        return s
+
     def diff(self, max_chars: int = 12_000) -> str:
         current = {rel: self.sandbox.read(rel) for rel in self.sandbox.list_files()}
         chunks = []

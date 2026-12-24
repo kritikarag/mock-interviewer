@@ -39,6 +39,8 @@ Choose up to three **topics** from the ones for your field, or describe your own
 5. **Pause any time.** Click pause or press **Ctrl+Alt+P** (Cmd+Alt+P on Mac). The clock stops, the interviewer goes quiet, and your files close so a pause can't become extra thinking time. **Save and finish later** keeps the whole interview, so you can resume it even after closing VS Code.
 6. **A scorecard with evidence.** Hidden tests you never saw run on your final code, like on real interview platforms, and the scorecard shows which passed. A separate AI model grades each part of the round from 1 to 4 and backs every score with what you actually did. It remembers your recurring weak spots across sessions, and **Practise this gap** writes your next question to target the weakest one.
 
+**Real interview option.** Algorithms and Practical coding can also run the way they do on the day: a short problem you have to ask about, a clock that ends the round, nudges instead of a hint button, and a hire decision at the end. Choose it under **How should it run?**
+
 ## Getting started
 
 1. Install the extension, and make sure you have Python 3.10+ and a language model in VS Code (see Requirements).

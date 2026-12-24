@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0
+
+- New **Real interview** option for the Algorithms and Practical coding rounds. Practice stays the default and works as before.
+- You get the problem in a sentence or two, after introductions. The interviewer holds the details until you ask, and each one you uncover is noted on the problem page.
+- The clock counts down and ends the round: 5 minutes of introductions, then coding, then 5 minutes for your questions. When coding time is over your code is locked, and only what you had by then is graded.
+- No hint button. The interviewer nudges you after a few minutes without progress, and gives you a second part if you finish early.
+- Choose whether you can run your code. It starts as Off. When it's allowed, you get no tests and write your own.
+- **Something came up** stops the clock. The break is noted on the scorecard and doesn't lower your score.
+- The scorecard gives a hire decision, four scores, and which hidden details you asked about or missed.
+
 ## 0.3.0
 
 - Every kind of interview, not just coding. The setup screen now starts with the interview type: software engineering, system design, machine learning / AI, data engineering, cybersecurity, data science, frontend, DevOps / SRE, behavioural, or any other role you describe in your own words. Each type offers its own rounds and topics.

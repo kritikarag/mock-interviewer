@@ -147,6 +147,7 @@ def main() -> None:
             topics=list(p.get("topics") or []), custom_topic=(p.get("customTopic") or "").strip()[:200],
             difficulty=p.get("difficulty", "medium"), minutes=int(p.get("minutes", 45)),
             focus=(p.get("focus") or "")[:500], gaps=top_gaps(), avoid_titles=list(p.get("avoid") or [])[:10],
+            mode="real" if p.get("mode") == "real" else "practice", run_code=bool(p.get("runCode")),
         )
         root = Path(p["workspaceRoot"]) if p.get("workspaceRoot") else DATA_DIR / "workspaces"
         g = generate(BridgeClient(peer, "generator"), spec, root, DATA_DIR,
@@ -206,7 +207,7 @@ def main() -> None:
     peer.on("session.notes", lambda p: current().on_notes(p["text"]))
     peer.on("session.acceptHint", lambda p: current().accept_hint())
     peer.on("session.declineOffer", lambda p: current().decline_offer())
-    peer.on("session.runTests", lambda p: current().run_tests().summary())
+    peer.on("session.runTests", lambda p: (r.summary() if (r := current().run_tests()) else None))
     peer.on("session.nextStage", lambda p: current().next_stage())
     peer.on("session.end", lambda p: current().end())
     peer.serve()

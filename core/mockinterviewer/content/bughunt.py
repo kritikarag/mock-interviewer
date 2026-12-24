@@ -27,6 +27,7 @@ class Challenge:
     test_command: str | None = None
     language: str | None = None
     hidden_tests: list[dict] | None = None  # generated questions only: see content/hidden.py
+    real: dict | None = None  # real interview mode: prompt, details, follow_up, run_code (formats/realistic.py)
 
 
 def _git(repo: Path, *args: str) -> str | None:

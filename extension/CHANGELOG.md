@@ -11,6 +11,11 @@
 - You see **What I understood** about your project before you start, and can correct it. The round goes pitch, architecture, decisions, code walk-through, what breaks, what you'd change. When the interviewer asks about code, that file opens beside the panel with the lines highlighted.
 - It checks what you say against the code: say "every request has a timeout" and it looks. The scorecard adds **What you said vs what the code shows**. Your project is never changed: the round's own files are kept in the extension's folder.
 
+## 0.4.1
+
+- Building a question now shows one progress bar instead of every internal step, and the ready screen no longer lists files or how the question was checked. The checks still run.
+- Titles and descriptions no longer give the answer away. A debugging question tells you what goes wrong, not what the bug is, and a draft that names its own bug is rewritten before you see it.
+
 ## 0.4.0
 
 - New **Real interview** option for the Algorithms and Practical coding rounds. Practice stays the default and works as before.

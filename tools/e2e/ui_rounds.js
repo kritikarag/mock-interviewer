@@ -45,9 +45,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   async function generateAndPreview(label) {
     const w = await W();
     await w.locator('#generate').click(); await sleep(1200); await shot(label + '-generating');
-    const steps = await txt('#steps');
+    const building = await txt('#generating');
+    check(label + ': building screen shows no internal steps', !/tests|draft|question plan/i.test(building), building);
     await waitFor(label + ' preview', () => vis('#preview')); await sleep(800); await shot(label + '-preview');
-    return steps;
   }
   try {
     await page.goto(`http://127.0.0.1:${PORT}/?folder=${WS}`);
@@ -72,12 +72,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await w.locator('#durs button', { hasText: '30' }).click();
     await shot('ml-concepts-setup');
     check('summary line describes the round', /Concepts deep dive · Machine learning \/ AI · Evaluation · Medium · 30 min/.test(await txt('#summary')), await txt('#summary'));
-    const steps = await generateAndPreview('ml-concepts');
-    check('progress steps describe a question plan', /question plan/.test(steps), steps);
+    await generateAndPreview('ml-concepts');
     const tags = await txt('#pvTags');
     check('preview tags show the round and field, no language', /Concepts deep dive/.test(tags) && /Machine learning/.test(tags) && !/Python/.test(tags), tags);
-    check('preview says the questions are kept hidden', /questions/.test(await txt('#pvCheck')), await txt('#pvCheck'));
-    check('files are the brief and notes', /PROBLEM\.md/.test(await txt('#pvFiles')) && /notes\.md/.test(await txt('#pvFiles')), await txt('#pvFiles'));
+    check('preview lists no files', !/PROBLEM\.md|notes\.md/.test(await txt('#preview')), await txt('#preview'));
     await w.locator('#start').click();
     await waitFor('interview', () => vis('#interview'));
     await waitFor('greeting', async () => (await logLen()) > 20); await sleep(2500); await shot('ml-concepts-start');
@@ -148,7 +146,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     check('a code round shows the language picker again', await vis('#langWrap'));
     await w.locator('#langs .chip', { hasText: /^Python$/ }).click();
     await generateAndPreview('secure-review');
-    check('secure code review writes a pull request to review', /PR\.diff/.test(await txt('#pvFiles')) && /Secure code review/.test(await txt('#pvTags')), (await txt('#pvFiles')) + ' | ' + (await txt('#pvTags')));
+    check('the preview is a secure code review', /Secure code review/.test(await txt('#pvTags')), await txt('#pvTags'));
     await w.locator('#start').click();
     await waitFor('greeting 3', async () => (await vis('#interview')) && (await logLen()) > 20); await sleep(2500); await shot('secure-review-start');
     const t3 = await tabs();

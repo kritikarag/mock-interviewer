@@ -74,7 +74,7 @@ export function panelHtml(): string {
   #scClaims .claim { border-top: 1px solid var(--border); padding: 8px 0; font-size: 12.5px; display: grid; grid-template-columns: 22px 1fr; gap: 2px 6px; }
   #scClaims .claim .said { font-style: italic; } #scClaims .claim .where { font-size: 11px; color: var(--muted); }
   #scClaims .res { font-weight: 700; } #scClaims .res.bad { color: var(--warn); } #scClaims .res.ok { color: var(--accent); }
-  @media (prefers-reduced-motion: reduce) { .wv i, #mic.rec { animation: none; } #pauseSend .ring { transition: none; } }
+  @media (prefers-reduced-motion: reduce) { .wv i, #mic.rec, .working i { animation: none; } .working i { width: 100%; } #pauseSend .ring { transition: none; } }
   .link { background: none; border: none; padding: 0; color: var(--muted); text-decoration: underline; font-size: 12px; }
   .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
   .card { text-align: left; padding: 8px 10px; border: 1px solid var(--border); background: transparent; color: inherit; }
@@ -93,11 +93,9 @@ export function panelHtml(): string {
   input[type=text] { width: 100%; background: var(--field); color: var(--vscode-input-foreground); border: 1px solid var(--vscode-input-border, var(--border));
     border-radius: 6px; padding: 7px 9px; font: inherit; }
   label.small { display: block; font-size: 11.5px; color: var(--muted); margin: 8px 0 4px; }
-  .steps { display: flex; flex-direction: column; gap: 10px; }
-  .step { display: flex; gap: 10px; align-items: flex-start; }
-  .dot { width: 20px; height: 20px; flex: none; border-radius: 50%; border: 2px solid var(--border); display: flex; align-items: center; justify-content: center; font-size: 11px; }
-  .dot.active { border-color: var(--accent); color: var(--accent); }
-  .dot.done { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+  .working { height: 4px; border-radius: 2px; background: var(--border); overflow: hidden; }
+  .working i { display: block; width: 35%; height: 100%; border-radius: 2px; background: var(--accent); animation: working 1.5s ease-in-out infinite; }
+  @keyframes working { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
   .tags { display: flex; flex-wrap: wrap; gap: 5px; }
   .tag { font-size: 11px; padding: 2px 8px; border-radius: 10px; background: var(--tint); }
   .box { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; line-height: 1.55; }
@@ -204,8 +202,8 @@ export function panelHtml(): string {
 </section>
 
 <section id="generating" class="screen" aria-label="Generating">
-  <h1>Building your question</h1><p class="sub" id="genSummary"></p>
-  <div class="steps" id="steps"></div>
+  <h1 id="genTitle">Building your question</h1><p class="sub" id="genSummary"></p>
+  <div class="working" role="progressbar" aria-label="Building your question"><i></i></div>
   <p class="sub" id="genNote">This usually takes under a minute.</p>
 </section>
 
@@ -219,8 +217,6 @@ export function panelHtml(): string {
     <label class="small" for="pvCorrect" style="display:block;margin-top:8px">Anything I got wrong? <span class="muted">(optional, the interviewer will take it into account)</span></label>
     <input type="text" id="pvCorrect" placeholder="e.g. The queue is Redis, not in-memory; I didn't write the frontend"></div>
   <div class="box" id="pvReal" style="display:none"><b>Before you start</b><div class="sub" id="pvRealText"></div></div>
-  <div class="box" id="pvMade"><b>Created in your workspace</b><div id="pvFiles" class="mono" style="margin-top:4px"></div>
-    <div class="sub" id="pvCheck" style="margin-top:6px"></div></div>
   <div class="box hiddenbox" id="pvHidden" style="display:none"><svg class="lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><div><b id="pvHiddenCount"></b>
     <div class="sub">They run when you finish and count toward your score. You'll see what each one checked on the scorecard.</div></div></div>
   <div class="row"><button class="ghost" id="regen">Regenerate</button><button class="ghost" id="back">Change settings</button>
@@ -315,10 +311,6 @@ export function panelHtml(): string {
   const CONVERSATION = ['concepts', 'behavioral', 'project'];
   const DIFFS = ['easy', 'medium', 'hard'], DURS = [30, 45, 60], STYLES = ['strict', 'friendly'];
   const LOCK_SVG = '<svg class="lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
-  const CODE_STEPS = ['Draft the question', 'Check the tests fail on the starter code', 'Check the reference solution passes', 'Check the hidden tests', 'Write files to your workspace'];
-  const CONV_STEPS = ['Draft the question plan', 'Check every question has follow-ups and a model answer', "Check the brief doesn't give the questions away", 'Write files to your workspace'];
-  const PROJECT_STEPS = ['Read your project and plan the questions', 'Check every question points at real code', 'Check the brief', 'Write the round files'];
-  let STEP_NAMES = CODE_STEPS;
 
   const saved = vscode.getState() || {};
   let setup = Object.assign({ field: 'swe', round: '', role: '', topics: [], custom: '', language: 'Python', difficulty: 'medium', minutes: 45, style: 'strict', mode: 'practice', runCode: false,
@@ -432,6 +424,7 @@ export function panelHtml(): string {
   $('role').addEventListener('input', () => { setup.role = $('role').value.trim(); persist(); $('summary').textContent = specSummary(setup); });
   $('custom').addEventListener('input', () => { setup.custom = $('custom').value.trim(); persist(); $('summary').textContent = specSummary(setup); });
 
+  let genTimer = 0;
   function generate(extra = {}) {
     if (!CAT) return;
     const r = roundOf(setup.round);
@@ -444,23 +437,13 @@ export function panelHtml(): string {
       }
       Object.assign(lastSpec, { topics: [], customTopic: '', projectSource: setup.projSrc, project: setup.projSrc === 'link' ? setup.projUrl : '', projectPart: setup.projPart });
     }
-    STEP_NAMES = r.kind === 'project' ? PROJECT_STEPS : isConv(setup) ? CONV_STEPS : CODE_STEPS;
+    $('genTitle').textContent = r.kind === 'project' ? 'Reading your project' : 'Building your question';
     $('genSummary').textContent = specSummary(setup);
     $('genNote').textContent = 'This usually takes under a minute.';
-    renderSteps({});
+    clearTimeout(genTimer);
+    genTimer = setTimeout(() => { $('genNote').textContent = 'Still working on it. Some questions take a little longer.'; }, 60000);
     show('generating');
     send('generate', { spec: lastSpec });
-  }
-  let stepState = {};
-  function renderSteps(st) {
-    stepState = st;
-    $('steps').innerHTML = STEP_NAMES.map((name, i) => {
-      const s = st[i] || {};
-      const cls = s.status || '';
-      const mark = s.status === 'done' ? '✓' : s.status === 'active' ? '•' : '';
-      return '<div class="step"><span class="dot ' + cls + '">' + mark + '</span><div><div style="font-weight:600">' + esc(name) +
-             '</div><div class="sub">' + esc(s.detail || '') + '</div></div></div>';
-    }).join('');
   }
   $('generate').onclick = () => generate();
   $('regen').onclick = () => generate({ avoid: preview ? [preview.title] : [] });
@@ -843,20 +826,14 @@ export function panelHtml(): string {
     switch (ev.type) {
       case 'languages': langs = ev.list; renderSetup(); break;
       case 'catalog': CAT = ev.catalog; renderSetup(); break;
-      case 'gen': { const st = { ...stepState }; if (ev.step === 0 && ev.status === 'active') { for (let k = 1; k < STEP_NAMES.length; k++) delete st[k]; }
-        st[ev.step] = { status: ev.status, detail: ev.detail }; renderSteps(st); break; }
       case 'genError': show('setup'); $('summary').textContent = "Couldn't build a question: " + ev.text; break;
       case 'preview':
         preview = ev.preview;
         $('pvTitle').textContent = preview.title;
         $('pvTags').innerHTML = preview.tags.map(t => '<span class="tag">' + esc(t) + '</span>').join('');
         $('pvSummary').textContent = preview.summary;
-        $('pvFiles').innerHTML = preview.files.map(esc).join('<br>');
-        $('pvCheck').textContent = preview.conversation ? 'The questions, follow-ups and model answers are kept from you; the interviewer and grader use them.'
-          : preview.kind === 'review' ? 'The planted issues are kept from you; the interviewer and grader use them.'
-          : 'Checked before you see it: the tests fail on the starter code and pass on a hidden reference solution.';
         const rl = preview.mode === 'real';
-        $('pvReal').style.display = rl ? '' : 'none'; $('pvMade').style.display = rl ? 'none' : '';
+        $('pvReal').style.display = rl ? '' : 'none';
         if (rl) {
           $('pvSummary').textContent = "You'll see the problem after introductions, as you would on the day.";
           $('pvRealText').innerHTML = ['The problem is short on purpose. Ask about anything unclear.', 'The interviewer steps in if you are stuck for a few minutes.',
@@ -873,7 +850,6 @@ export function panelHtml(): string {
             (p.skipped ? '. Skipped ' + p.skipped + ' files: dependencies, build output, binaries and secrets.' : '.');
           $('pvUnderstood').innerHTML = mdLite(p.understood || preview.summary);
           $('pvCorrect').value = '';
-          $('pvMade').style.display = 'none';  // the round's own files are kept outside the project
         }
         $('start').disabled = false;
         show('preview'); break;

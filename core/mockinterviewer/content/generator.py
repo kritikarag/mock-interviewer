@@ -182,8 +182,8 @@ DIFFICULTY = {
 SYSTEM = """You write challenges for a mock interview practice tool. Every challenge must be original,
 self-contained, realistic and solvable in the time given. Return ONLY one JSON object, no prose and no code fences:
 {
-  "title": "<short, specific title, under 60 characters>",
-  "summary": "<2-3 sentences: what the candidate must do and what the tests cover>",
+  "title": "<short, specific title, under 60 characters. Shown before the candidate starts: never the bug, the technique or the answer>",
+  "summary": "<1-2 sentences to the candidate ('you'): the situation and what to do. Nothing about the cause, the approach, the tests or how the question was made>",
   "statement": "<the full problem statement in Markdown, as PROBLEM.md: context, requirements, interface, examples, constraints>",
   "starter_files": {"<relative/path>": "<full file content>", ...},
   "solution_files": {"<relative/path>": "<full content of each file the reference solution changes>", ...},
@@ -197,7 +197,10 @@ Rules:
 - solution_files never changes or adds test files: the reference solution must pass the SAME tests.
 - hidden_tests is for every type except code review (leave it out there). It's never shown to the candidate.
 - Tests are deterministic: no network, no real clock or sleeps longer than 100 ms, no randomness without a fixed seed.
-- Don't put the solution, or hints toward it, in comments of the starter files."""
+- Don't put the solution, or hints toward it, in comments of the starter files, test names or file names.
+- The title and summary are the first thing the candidate reads, so they must not give anything away. Debugging: name what
+  goes wrong for the user ("Daily report shows the wrong total"), never the kind of bug ("Fix off-by-one error").
+  Algorithms: name the problem, never the technique. Code review: name the change, never what's wrong with it."""
 
 # ---- conversation rounds (concepts deep dive, behavioural) ---------------------------
 # No files to code in and no tests: the model writes a question plan, and code checks the plan instead.
@@ -717,6 +720,28 @@ def layout_errors(language: str, starter: dict, solution: dict) -> list[str]:
     return errs
 
 
+# Names for a kind of bug. In a debugging question, any of these where the candidate can read it is the answer.
+_BUG_NAMES = re.compile(
+    r"\boff[-_ ]?by[-_ ]?(?:one|1)\b|\brace[-_ ]conditions?\b|\bdata race\b|\bdeadlock|\bmutable[-_ ]default|\bshared[-_ ]mutable"
+    r"|\binteger[-_ ]overflow|\bmemory[-_ ]leak|\buse[-_ ]after[-_ ]free|\bfloating[-_ ]point (?:error|rounding|precision)"
+    r"|\b(?:wrong|incorrect|inverted|missing|flipped) (?:condition|comparison|operator|boundary check|bounds check|null check|lock)\b"
+    r"|\bstale (?:cache|closure)\b|\bshallow copy\b", re.I)
+
+
+def spoiler_errors(draft: dict) -> list[str]:
+    """A debugging question must not name its own bug in anything the candidate reads."""
+    shown = {"the title": draft.get("title"), "the summary": draft.get("summary"), "the statement": draft.get("statement")}
+    for path, content in (draft.get("starter_files") or {}).items():
+        shown[f"'{path}'"] = f"{path}\n{content}"
+    errs = []
+    for where, text in shown.items():
+        # test_off_by_one: "_" is a word character, so split names into words first.
+        m = _BUG_NAMES.search(text.replace("_", " ")) if isinstance(text, str) else None
+        if m:
+            errs.append(f"{where} gives the bug away (\"{m.group(0)}\"): describe only what goes wrong, never the cause")
+    return errs
+
+
 def check_shape(draft: dict, spec: Spec) -> list[str]:
     errors = statement_errors(spec.kind, draft.get("statement"))
     for key in ("title", "summary", "statement"):
@@ -755,6 +780,8 @@ def check_shape(draft: dict, spec: Spec) -> list[str]:
             if _is_test_file(p) and starter.get(p) != solution[p]:
                 errors.append(f"solution_files changes the test file '{p}': the solution must pass the same tests")
         errors += hidden.shape_errors(draft, spec.language)
+        if spec.kind == "debugging":
+            errors += spoiler_errors(draft)
         if spec.mode == "real":
             errors += realistic.real_errors(draft)
         taken = {hidden.path_for(spec.language, n) for n in range(1, hidden.MAX_HIDDEN + 1)}

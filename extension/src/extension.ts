@@ -41,6 +41,27 @@ async function installSpeech(post: (m: object) => unknown) {
 }
 const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
 
+// Project rounds: the interviewer points at code in the candidate's project. Open the file beside the panel,
+// select and highlight the lines, and scroll to them. The highlight goes when the next file is shown.
+const codeMark = vscode.window.createTextEditorDecorationType({
+  backgroundColor: new vscode.ThemeColor('editor.findMatchHighlightBackground'),
+  isWholeLine: true,
+  overviewRulerColor: new vscode.ThemeColor('editorOverviewRuler.findMatchForeground'),
+  overviewRulerLane: vscode.OverviewRulerLane.Center,
+});
+let markedEditor: vscode.TextEditor | undefined;
+async function showCode(file: string, start: number, end: number) {
+  try {
+    const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(file));
+    const range = new vscode.Range(Math.max(0, start - 1), 0, Math.max(0, end - 1), Number.MAX_SAFE_INTEGER);
+    const editor = await vscode.window.showTextDocument(doc, { viewColumn: vscode.ViewColumn.One, preview: true, preserveFocus: true, selection: new vscode.Selection(range.start, range.start) });
+    markedEditor?.setDecorations(codeMark, []);
+    editor.setDecorations(codeMark, [range]);
+    editor.revealRange(range, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
+    markedEditor = editor;
+  } catch { /* the file moved or was deleted: the interviewer still asks in words */ }
+}
+
 export function activate(ctx: vscode.ExtensionContext) {
   const out = vscode.window.createOutputChannel('Mock Interviewer');
   const post = (msg: object) => view?.webview.postMessage(msg);
@@ -57,6 +78,9 @@ export function activate(ctx: vscode.ExtensionContext) {
     post({ type: 'talkBack', settings: readSettings(), justEnabled, sendAfterPause: sendAfterPause(),
       system: { available, voices: systemVoices ?? [], hint: available ? '' : SystemVoice.installHint() } });
   };
+  ctx.subscriptions.push(codeMark, vscode.workspace.onDidChangeWorkspaceFolders(() => {
+    post({ type: 'projectFolder', open: !!vscode.workspace.workspaceFolders?.length });
+  }));
   ctx.subscriptions.push(vscode.workspace.onDidChangeConfiguration((e) => {
     if (e.affectsConfiguration('mockInterviewer.talkBack') || e.affectsConfiguration('mockInterviewer.voice')) void postTalkBack();
   }));
@@ -75,6 +99,7 @@ export function activate(ctx: vscode.ExtensionContext) {
     core.on('event', (ev) => {
       post(ev);
       if (ev.type === 'state') onState(ev.state);
+      if (ev.type === 'showCode') void showCode(ev.path, ev.start, ev.end);
       if (ev.type === 'offer') status.backgroundColor = new vscode.ThemeColor('statusBarItem.warningBackground');
       if (ev.type === 'scorecard') {
         stopTicker();
@@ -102,6 +127,11 @@ export function activate(ctx: vscode.ExtensionContext) {
     try {
       const c = await ensureCore();
       const workspaceRoot = vscode.workspace.workspaceFolders?.[0]?.uri.fsPath;
+      // "Grill me on my project" on the open folder: the project is the workspace itself.
+      if (spec.projectSource === 'open') {
+        if (!workspaceRoot) throw new Error('Open your project folder in VS Code first, or paste a link to it.');
+        spec = { ...spec, project: workspaceRoot };
+      }
       const preview = await c.request('challenge.generate', { ...spec, workspaceRoot });
       post({ type: 'preview', preview });
     } catch (e: any) {
@@ -123,6 +153,7 @@ export function activate(ctx: vscode.ExtensionContext) {
       testCommand: cfg.get('testCommand'),
       stuckMinutes: cfg.get('stuckMinutes'),
       style: m.style ?? cfg.get('style'),
+      correction: m.correction ?? '',
     });
     stopTicker();
     ticker = setInterval(() => c.request('session.tick').catch(() => undefined), 15_000);
@@ -185,6 +216,7 @@ export function activate(ctx: vscode.ExtensionContext) {
               void postTalkBack();
               const catalog = readCatalog(ctx.extensionPath) ?? await call('catalog.get');
               if (catalog) post({ type: 'catalog', catalog });
+              post({ type: 'projectFolder', open: !!vscode.workspace.workspaceFolders?.length });
               const list = await call('languages.list');
               if (list) post({ type: 'languages', list });
               post({ type: 'saved', summary: await call('saved.get') });

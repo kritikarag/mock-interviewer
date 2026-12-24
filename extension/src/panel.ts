@@ -66,6 +66,14 @@ export function panelHtml(): string {
   #pauseSend svg { flex: none; } #pauseSend .ring { transition: stroke-dashoffset .1s linear; }
   #pauseSend .n { font: 700 10px var(--vscode-font-family); fill: currentColor; }
   #speechCard { display: none; } #speechCard.on { display: block; }
+  #projWrap .opt { display: flex; gap: 8px; align-items: flex-start; padding: 6px 0; cursor: pointer; }
+  #projWrap .opt input[type=radio] { margin-top: 3px; accent-color: var(--accent); }
+  #pvProject { display: none; } #pvProject.on { display: block; }
+  #pvUnderstood { line-height: 1.5; margin-top: 6px; } #pvUnderstood ul { margin: 4px 0; padding-left: 18px; } #pvUnderstood p { margin: 4px 0; }
+  #scClaims { display: none; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px 6px; }
+  #scClaims .claim { border-top: 1px solid var(--border); padding: 8px 0; font-size: 12.5px; display: grid; grid-template-columns: 22px 1fr; gap: 2px 6px; }
+  #scClaims .claim .said { font-style: italic; } #scClaims .claim .where { font-size: 11px; color: var(--muted); }
+  #scClaims .res { font-weight: 700; } #scClaims .res.bad { color: var(--warn); } #scClaims .res.ok { color: var(--accent); }
   @media (prefers-reduced-motion: reduce) { .wv i, #mic.rec { animation: none; } #pauseSend .ring { transition: none; } }
   .link { background: none; border: none; padding: 0; color: var(--muted); text-decoration: underline; font-size: 12px; }
   .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
@@ -168,6 +176,12 @@ export function panelHtml(): string {
     <div id="roleWrap" style="display:none"><label class="small" for="role">Describe the role or interview</label>
     <input type="text" id="role" placeholder="e.g. Salesforce developer, quant researcher, game QA"></div></div>
   <div><h2>Round</h2><div class="grid2" id="rounds"></div><div class="wsnote" id="wsNote"></div></div>
+  <div id="projWrap" style="display:none"><h2>Your project</h2>
+    <label class="opt"><input type="radio" name="projSrc" value="open" id="projOpen"><span><b>The folder open in VS Code</b><br><span class="sub" id="projOpenNote">Works for private projects too. Nothing leaves your computer except what the interviewer reads.</span></span></label>
+    <label class="opt"><input type="radio" name="projSrc" value="link" id="projLink"><span><b>A public GitHub link</b></span></label>
+    <input type="text" id="projUrl" placeholder="https://github.com/you/your-project" aria-label="Repository link">
+    <label class="small" for="projPart" style="margin-top:8px;display:block">Which part did you build? <span class="muted">(optional)</span></label>
+    <input type="text" id="projPart" placeholder="e.g. the API and the job queue; the frontend was a teammate's"></div>
   <div><h2>Topics <span class="muted" style="font-weight:400">(pick up to 3)</span></h2><div class="chips" id="topics"></div>
     <label class="small" for="custom" id="customLabel">Or describe your own</label><input type="text" id="custom" placeholder="e.g. rate limiter for a payments API"></div>
   <div id="langWrap"><h2>Language</h2><div class="chips" id="langs"><span class="muted">Checking what's installed...</span></div><p class="sub" id="langNote" style="display:none"></p></div>
@@ -185,10 +199,14 @@ export function panelHtml(): string {
 </section>
 
 <section id="preview" class="screen" aria-label="Question preview">
-  <div class="muted" style="font-size:11px;letter-spacing:.06em;text-transform:uppercase">Your question is ready</div>
+  <div class="muted" style="font-size:11px;letter-spacing:.06em;text-transform:uppercase" id="pvReady">Your question is ready</div>
   <h1 id="pvTitle"></h1>
   <div class="tags" id="pvTags"></div>
   <p id="pvSummary" style="margin:0;line-height:1.55"></p>
+  <div class="box" id="pvProject"><b>What I understood about your project</b><div class="sub" id="pvStats"></div>
+    <div id="pvUnderstood"></div>
+    <label class="small" for="pvCorrect" style="display:block;margin-top:8px">Anything I got wrong? <span class="muted">(optional, the interviewer will take it into account)</span></label>
+    <input type="text" id="pvCorrect" placeholder="e.g. The queue is Redis, not in-memory; I didn't write the frontend"></div>
   <div class="box"><b>Created in your workspace</b><div id="pvFiles" class="mono" style="margin-top:4px"></div>
     <div class="sub" id="pvCheck" style="margin-top:6px"></div></div>
   <div class="box hiddenbox" id="pvHidden" style="display:none"><svg class="lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><div><b id="pvHiddenCount"></b>
@@ -250,6 +268,7 @@ export function panelHtml(): string {
 <section id="score" class="screen" aria-label="Scorecard">
   <div class="row" style="flex-wrap:nowrap;gap:12px"><div class="overall" id="scOverall"></div>
     <div><h1 id="scVerdict"></h1><div class="sub" id="scMeta"></div></div></div>
+  <div id="scClaims"></div>
   <div id="scHidden" aria-label="Hidden tests"></div>
   <div id="scDims" style="display:flex;flex-direction:column;gap:8px"></div>
   <div class="box"><b>Next focus</b><div id="scFocus" style="margin-top:3px"></div></div>
@@ -276,15 +295,18 @@ export function panelHtml(): string {
 
   // Interview types (fields), their rounds and workspaces come from the core's catalog.json, sent by the extension.
   let CAT = null;
-  const CONVERSATION = ['concepts', 'behavioral'];
+  const CONVERSATION = ['concepts', 'behavioral', 'project'];
   const DIFFS = ['easy', 'medium', 'hard'], DURS = [30, 45, 60], STYLES = ['strict', 'friendly'];
   const LOCK_SVG = '<svg class="lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
   const CODE_STEPS = ['Draft the question', 'Check the tests fail on the starter code', 'Check the reference solution passes', 'Check the hidden tests', 'Write files to your workspace'];
   const CONV_STEPS = ['Draft the question plan', 'Check every question has follow-ups and a model answer', "Check the brief doesn't give the questions away", 'Write files to your workspace'];
+  const PROJECT_STEPS = ['Read your project and plan the questions', 'Check every question points at real code', 'Check the brief', 'Write the round files'];
   let STEP_NAMES = CODE_STEPS;
 
   const saved = vscode.getState() || {};
-  let setup = Object.assign({ field: 'swe', round: '', role: '', topics: [], custom: '', language: 'Python', difficulty: 'medium', minutes: 45, style: 'strict', answer: 'talk' }, saved.setup || {});
+  let setup = Object.assign({ field: 'swe', round: '', role: '', topics: [], custom: '', language: 'Python', difficulty: 'medium', minutes: 45, style: 'strict', answer: 'talk',
+                              projSrc: 'open', projUrl: '', projPart: '' }, saved.setup || {});
+  let hasFolder = true;
   if (!setup.round) setup.round = setup.kind || 'coding';   // setups saved by older versions had only a kind
   let langs = null, preview = null, lastSpec = null, state = null, receivedAt = 0, mode = 'say', notes = '', paused = false, lastCard = null, testsTotal = null;
 
@@ -341,8 +363,19 @@ export function panelHtml(): string {
     });
     $('topics').style.display = f.topics.length ? '' : 'none';
     $('customLabel').textContent = f.topics.length ? 'Or describe your own' : 'Topics to cover (optional)';
-    const conv = isConv(setup);
+    const conv = isConv(setup), proj = r.kind === 'project';
     $('langWrap').style.display = conv ? 'none' : '';
+    // Project rounds: your own code instead of topics.
+    $('projWrap').style.display = proj ? '' : 'none';
+    $('topics').parentElement.style.display = proj ? 'none' : '';
+    if (proj) {
+      if (!hasFolder && setup.projSrc === 'open') setup.projSrc = 'link';
+      $('projOpen').checked = setup.projSrc === 'open'; $('projLink').checked = setup.projSrc === 'link';
+      $('projOpen').disabled = !hasFolder;
+      $('projOpenNote').textContent = hasFolder ? 'Works for private projects too. Nothing in it is changed.' : 'Open your project folder in VS Code first, or use a link.';
+      $('projUrl').style.display = setup.projSrc === 'link' ? '' : 'none';
+      $('generate').textContent = 'Read my project';
+    } else $('generate').textContent = 'Generate question';
     if (langs && !conv) {
       const allowed = allowedLangs(setup);
       const list = langs.filter(l => !allowed || allowed.includes(l.name));
@@ -361,6 +394,10 @@ export function panelHtml(): string {
     $('summary').textContent = specSummary(setup);
   }
   $('custom').value = setup.custom;
+  $('projUrl').value = setup.projUrl || ''; $('projPart').value = setup.projPart || '';
+  for (const el of [$('projOpen'), $('projLink')]) el.onchange = () => { setup.projSrc = el.value; persist(); renderSetup(); if (el.value === 'link') $('projUrl').focus(); };
+  $('projUrl').addEventListener('input', () => { setup.projUrl = $('projUrl').value.trim(); persist(); });
+  $('projPart').addEventListener('input', () => { setup.projPart = $('projPart').value.trim(); persist(); });
   $('role').value = setup.role || '';
   $('role').addEventListener('input', () => { setup.role = $('role').value.trim(); persist(); $('summary').textContent = specSummary(setup); });
   $('custom').addEventListener('input', () => { setup.custom = $('custom').value.trim(); persist(); $('summary').textContent = specSummary(setup); });
@@ -371,7 +408,13 @@ export function panelHtml(): string {
     lastSpec = { round: setup.round, kind: r.kind, field: setup.field, role: setup.field === 'other' ? setup.role : '',
                  language: isConv(setup) ? null : setup.language, topics: setup.topics, customTopic: setup.custom,
                  difficulty: setup.difficulty, minutes: setup.minutes, ...extra };
-    STEP_NAMES = isConv(setup) ? CONV_STEPS : CODE_STEPS;
+    if (r.kind === 'project') {
+      if (setup.projSrc === 'link' && !/^https:\\/\\/(github\\.com|gitlab\\.com|bitbucket\\.org)\\/[^/\\s]+\\/[^/\\s]+/.test(setup.projUrl)) {
+        $('summary').textContent = 'Paste a link like https://github.com/you/your-project, or pick the folder open in VS Code.'; $('projUrl').focus(); return;
+      }
+      Object.assign(lastSpec, { topics: [], customTopic: '', projectSource: setup.projSrc, project: setup.projSrc === 'link' ? setup.projUrl : '', projectPart: setup.projPart });
+    }
+    STEP_NAMES = r.kind === 'project' ? PROJECT_STEPS : isConv(setup) ? CONV_STEPS : CODE_STEPS;
     $('genSummary').textContent = specSummary(setup);
     $('genNote').textContent = 'This usually takes under a minute.';
     renderSteps({});
@@ -392,7 +435,7 @@ export function panelHtml(): string {
   $('generate').onclick = () => generate();
   $('regen').onclick = () => generate({ avoid: preview ? [preview.title] : [] });
   $('back').onclick = () => show('setup');
-  $('start').onclick = () => { $('start').disabled = true; talk.session(setup.answer === 'talk'); send('startInterview', { id: preview.id, style: setup.style, answer: setup.answer, preview }); };
+  $('start').onclick = () => { $('start').disabled = true; talk.session(setup.answer === 'talk'); send('startInterview', { id: preview.id, style: setup.style, answer: setup.answer, preview, correction: preview.project ? $('pvCorrect').value.trim() : '' }); };
 
   // ---- interview ----
   const REPLAY_SVG = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>';
@@ -680,9 +723,38 @@ export function panelHtml(): string {
       '<div class="dim" title="' + esc(v.evidence) + '"><div class="row"><span>' + esc(k.replace(/_/g, ' ')) + '</span><span class="spacer"></span><span class="muted">' + v.score + ' / 4</span></div>' +
       '<div class="track"><div class="fill' + (v.score < 3 ? ' low' : '') + '" style="width:' + (v.score * 25) + '%"></div></div></div>').join('');
     renderHidden(card.hidden_tests);
+    renderClaims(card.claims);
     $('scFocus').textContent = card.next_focus || '';
     $('practise').style.display = card.next_focus ? '' : 'none';
     show('score');
+  }
+  // Project rounds: what the candidate said about their code, next to what the code shows.
+  function renderClaims(list) {
+    const box = $('scClaims');
+    if (!list || !list.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
+    const off = list.filter(c => c.verdict !== 'matches').length;
+    box.innerHTML = '<div class="row"><b>What you said vs what the code shows</b><span class="spacer"></span><span class="muted">' +
+      (off ? off + ' of ' + list.length + " didn't match" : 'all ' + list.length + ' matched') + '</span></div>' +
+      list.map(c => {
+        const mark = c.verdict === 'matches' ? '<span class="res ok" aria-label="matches">✓</span>'
+          : '<span class="res bad" aria-label="' + (c.verdict === 'partly' ? 'partly matches' : "doesn't match") + '">' + (c.verdict === 'partly' ? '~' : '✕') + '</span>';
+        return '<div class="claim">' + mark + '<div><div class="said">“' + esc(c.said) + '”</div><div>' + esc(c.code_shows) + '</div>' +
+          (c.where ? '<div class="where">' + esc(c.where) + '</div>' : '') + '</div></div>';
+      }).join('');
+    box.style.display = 'block';
+  }
+  // A small, safe Markdown subset for the project summary: paragraphs, bullet lists, **bold** and code spans.
+  function mdLite(md) {
+    const inline = (t) => esc(t).replace(/\\*\\*(.+?)\\*\\*/g, '<b>$1</b>').replace(/\x60([^\x60]+)\x60/g, '<code>$1</code>');
+    const out = []; let list = false;
+    for (const line of String(md || '').split('\\n')) {
+      const m = line.match(/^\\s*[-*]\\s+(.*)/);
+      if (m) { if (!list) { out.push('<ul>'); list = true; } out.push('<li>' + inline(m[1]) + '</li>'); continue; }
+      if (list) { out.push('</ul>'); list = false; }
+      if (line.trim()) out.push('<p>' + inline(line.replace(/^#+\\s*/, '')) + '</p>');
+    }
+    if (list) out.push('</ul>');
+    return out.join('');
   }
   function renderHidden(h) {
     const box = $('scHidden');
@@ -722,8 +794,19 @@ export function panelHtml(): string {
           : 'Checked before you see it: the tests fail on the starter code and pass on a hidden reference solution.';
         $('pvHidden').style.display = preview.hiddenTests ? 'flex' : 'none';
         $('pvHiddenCount').textContent = preview.hiddenTests + ' hidden tests';
+        $('pvProject').classList.toggle('on', !!preview.project);
+        $('pvReady').textContent = preview.project ? 'Your round is ready' : 'Your question is ready';
+        if (preview.project) {
+          const p = preview.project;
+          $('pvStats').textContent = 'Read ' + p.name + ': ' + p.files + ' files, ' + p.lines.toLocaleString() + ' lines of code' +
+            (p.languages.length ? ' (' + p.languages.join(', ') + ')' : '') + (p.commits ? ', ' + p.commits + ' recent commits' : '') +
+            (p.skipped ? '. Skipped ' + p.skipped + ' files: dependencies, build output, binaries and secrets.' : '.');
+          $('pvUnderstood').innerHTML = mdLite(p.understood || preview.summary);
+          $('pvCorrect').value = '';
+        }
         $('start').disabled = false;
         show('preview'); break;
+      case 'projectFolder': hasFolder = !!ev.open; renderSetup(); break;
       case 'reset':
         talk.stop(); talk.notice(''); $('log').innerHTML = ''; notes = ''; state = null; testsTotal = null; $('testsBadge').textContent = '-'; $('testsBadge').className = 'badge';
         $('ivTitle').textContent = ev.title || (preview && preview.title) || ''; setPaused(false); show('interview'); break;

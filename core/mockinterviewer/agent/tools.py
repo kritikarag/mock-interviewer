@@ -20,6 +20,7 @@ from typing import TYPE_CHECKING, Any, Callable
 
 from ..engine.hints import LEVEL_GUIDE, LEVELS
 from ..llm.base import ToolCall, ToolResult, ToolSpec
+from ..content.project import ProjectError
 from ..workspace.sandbox import SandboxError
 
 if TYPE_CHECKING:
@@ -89,6 +90,43 @@ def build_tools(s: "Session") -> dict[str, Tool]:
         })
         return "Recorded."
 
+    def _reader():
+        r = s.project
+        if r is None:
+            raise ToolInputError("This round has no project.")
+        return r
+
+    def list_project_files(_: dict) -> str:
+        return _reader().listing()
+
+    def read_project_file(a: dict) -> str:
+        start, end = a.get("start"), a.get("end")
+        return _reader().read(_require(a, "path"), int(start) if isinstance(start, (int, float)) else 1,
+                              int(end) if isinstance(end, (int, float)) else None)
+
+    def search_project(a: dict) -> str:
+        return _reader().search(_require(a, "text"))
+
+    def show_code(a: dict) -> str:
+        rel = _require(a, "path")
+        r = _reader()
+        p = r.path(rel)
+        n = r.line_count(rel) or 1
+        start = max(1, min(n, int(a.get("start") or 1)))
+        end = max(start, min(n, int(a.get("end") or start)))
+        s.emit({"type": "showCode", "path": str(p), "rel": rel, "start": start, "end": end})
+        return f"Opened {rel} at lines {start}-{end} in the candidate's editor."
+
+    def check_claim(a: dict) -> str:
+        verdict = _require(a, "verdict")
+        if verdict not in ("matches", "differs", "partly"):
+            raise ToolInputError("verdict must be one of: matches, differs, partly")
+        claim = {"stage": s.clock.current.stage.id, "at_s": round(s.elapsed()), "said": _require(a, "said")[:400],
+                 "code_shows": _require(a, "code_shows")[:600], "verdict": verdict,
+                 "where": (a.get("where") or "")[:200] if isinstance(a.get("where"), str) else ""}
+        s.claims.append(claim)
+        return "Recorded."
+
     no_args = {"type": "object", "properties": {}}
     tools = [
         Tool(ToolSpec("list_files", "List the files in the challenge folder.", no_args), list_files),
@@ -114,6 +152,26 @@ def build_tools(s: "Session") -> dict[str, Tool]:
                           "evidence": {"type": "string", "description": "What happened, concretely"}},
                        "required": ["dimension", "evidence"]}), record_observation),
     ]
+    if s.project is not None:
+        tools = [t for t in tools if t.spec.name not in ("list_files", "read_file", "get_diff", "read_answer_key")]
+        line = {"type": "integer", "minimum": 1}
+        tools += [
+            Tool(ToolSpec("list_project_files", "List every readable file in the candidate's project, with line counts.", no_args), list_project_files),
+            Tool(ToolSpec("read_project_file", "Read a file of the candidate's project with line numbers. Give start and end to read part of a long file.",
+                          {"type": "object", "properties": {"path": {"type": "string", "description": "Path relative to the project root"},
+                                                            "start": line, "end": line}, "required": ["path"]}), read_project_file),
+            Tool(ToolSpec("search_project", "Find lines containing some text (case-insensitive) across the candidate's project, as path:line: text.",
+                          {"type": "object", "properties": {"text": {"type": "string"}}, "required": ["text"]}), search_project),
+            Tool(ToolSpec("show_code", "Open a file of the candidate's project in their editor with these lines highlighted. Call it right before you ask about specific code.",
+                          {"type": "object", "properties": {"path": {"type": "string"}, "start": line, "end": line}, "required": ["path", "start", "end"]}), show_code),
+            Tool(ToolSpec("check_claim", "Record a checkable statement the candidate made about their project and what the code actually shows, after you looked it up. These appear on their scorecard as 'what you said vs what the code shows'.",
+                          {"type": "object", "properties": {
+                              "said": {"type": "string", "description": "What the candidate said, briefly, in their words"},
+                              "code_shows": {"type": "string", "description": "What the code actually does, specifically"},
+                              "verdict": {"type": "string", "enum": ["matches", "differs", "partly"]},
+                              "where": {"type": "string", "description": "file:lines you checked"}},
+                           "required": ["said", "code_shows", "verdict"]}), check_claim),
+        ]
     if not s.test_command:  # code review and conversation rounds have nothing to run
         tools = [t for t in tools if t.spec.name != "run_tests"]
     return {t.spec.name: t for t in tools}
@@ -125,7 +183,7 @@ def execute(tools: dict[str, Tool], call: ToolCall) -> ToolResult:
         return ToolResult(call.id, f"Unknown tool '{call.name}'. Available: {', '.join(tools)}", is_error=True)
     try:
         return ToolResult(call.id, tool.handler(call.input or {}))
-    except (ToolInputError, SandboxError) as e:
+    except (ToolInputError, SandboxError, ProjectError) as e:
         return ToolResult(call.id, str(e), is_error=True)
     except Exception as e:  # a bug in a tool must not kill the session
         return ToolResult(call.id, f"Tool '{call.name}' failed: {type(e).__name__}: {e}", is_error=True)

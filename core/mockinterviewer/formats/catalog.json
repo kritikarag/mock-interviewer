@@ -23,6 +23,10 @@
   "investigation": {
    "label": "Investigation",
    "note": "Logs or code to inspect, and a findings list."
+  },
+  "project": {
+   "label": "Your project",
+   "note": "Your own code. The interviewer reads it first, opens files beside the chat when it asks about them, and checks what you say against the code. Nothing in your project is changed."
   }
  },
  "rounds": {
@@ -88,6 +92,12 @@
    "desc": "Stories about your work (STAR)",
    "kind": "behavioral",
    "workspace": "conversation"
+  },
+  "project": {
+   "label": "Grill me on my project",
+   "desc": "Bring your own repo: it reads the code and questions you on it",
+   "kind": "project",
+   "workspace": "project"
   },
   "system_design": {
    "label": "System design",
@@ -186,6 +196,7 @@
     "review",
     "concepts",
     "behavioral",
+    "project",
     "system_design"
    ]
   },
@@ -207,7 +218,8 @@
     "concepts",
     "system_design",
     "ood",
-    "api_design"
+    "api_design",
+    "project"
    ]
   },
   {
@@ -228,6 +240,7 @@
     "concepts",
     "ml_coding",
     "behavioral",
+    "project",
     "ml_practical",
     "ml_design"
    ]
@@ -250,6 +263,7 @@
     "concepts",
     "pipeline",
     "behavioral",
+    "project",
     "sql",
     "data_modelling"
    ]
@@ -272,6 +286,7 @@
     "concepts",
     "secure_review",
     "behavioral",
+    "project",
     "incident",
     "threat_modelling"
    ]
@@ -292,6 +307,7 @@
    "rounds": [
     "concepts",
     "behavioral",
+    "project",
     "sql",
     "analytics_case",
     "ml_practical"
@@ -319,6 +335,7 @@
     "debugging",
     "concepts",
     "behavioral",
+    "project",
     "frontend_design"
    ]
   },
@@ -339,6 +356,7 @@
    "rounds": [
     "concepts",
     "behavioral",
+    "project",
     "incident",
     "infra",
     "system_design"
@@ -358,7 +376,8 @@
     "Ownership"
    ],
    "rounds": [
-    "behavioral"
+    "behavioral",
+    "project"
    ]
   },
   {
@@ -369,6 +388,7 @@
    "rounds": [
     "concepts",
     "behavioral",
+    "project",
     "coding",
     "system_design"
    ]

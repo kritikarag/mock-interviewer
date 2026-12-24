@@ -27,6 +27,8 @@ class Challenge:
     test_command: str | None = None
     language: str | None = None
     hidden_tests: list[dict] | None = None  # generated questions only: see content/hidden.py
+    project_root: Path | None = None        # project rounds: the candidate's own project (read-only)
+    project_name: str | None = None
 
 
 def _git(repo: Path, *args: str) -> str | None:

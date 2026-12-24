@@ -25,6 +25,7 @@ First pick an **interview type**: software engineering, system design, machine l
 | **Pipeline coding** | Clean, validate and aggregate messy records in Python | Data engineering |
 | **Concepts deep dive** | Answer questions one at a time, with follow-ups, like a phone screen. No code | Every field |
 | **Behavioural** | Tell real stories about your work (situation, task, action, result) | Every field |
+| **Grill me on my project** | Bring your own repo (the folder open in VS Code, or a public GitHub link). The interviewer reads the code first, opens files as it asks about them, and checks what you say against what the code does | Every field |
 
 System design, ML system design, data modelling and threat modelling (on a built-in whiteboard), SQL, ML practical and incident investigation rounds are listed as **Coming soon**.
 
@@ -34,7 +35,7 @@ Choose up to three **topics** from the ones for your field, or describe your own
 
 1. **A question written for you, and checked.** The AI writes the problem, starter code, tests and a hidden reference solution. Before you see anything, the tests are run: they must fail on the starter code and pass on the reference. If they don't, the question is sent back and fixed automatically.
 2. **A timed interview in your editor.** `PROBLEM.md` and the starter file open in VS Code. The panel shows the current stage, its goal and its clock. Going over time is flagged, never cut off.
-3. **An interviewer that behaves like one.** Talk to it, or switch to **Think aloud** for notes it reads as you work. Type, or click the mic and just speak: VS Code’s dictation turns your voice into text. It asks follow-up questions, pushes back on weak reasoning, and stays quiet while you code.
+3. **An interviewer you talk to.** By default the round runs like a call: the interviewer asks out loud, the mic opens when it finishes, and your answer sends when you pause (with a short countdown and **Wait, I'm not done**). **Skip** and **Repeat** work while it talks. Prefer typing? Pick **Type** in setup. Listening uses the free VS Code Speech extension, which runs on your computer; the panel offers to install it. Switch to **Think aloud** for notes it reads as you work. It asks follow-up questions, pushes back on weak reasoning, and stays quiet while you code.
 4. **Hints only when you need them.** After 10 minutes without progress, or the same test failure three times, it offers a hint. Hints go one step at a time: a nudge, the concept, the approach, and only then the exact line. It's never allowed to paste the answer.
 5. **Pause any time.** Click pause or press **Ctrl+Alt+P** (Cmd+Alt+P on Mac). The clock stops, the interviewer goes quiet, and your files close so a pause can't become extra thinking time. **Save and finish later** keeps the whole interview, so you can resume it even after closing VS Code.
 6. **A scorecard with evidence.** Hidden tests you never saw run on your final code, like on real interview platforms, and the scorecard shows which passed. A separate AI model grades each part of the round from 1 to 4 and backs every score with what you actually did. It remembers your recurring weak spots across sessions, and **Practise this gap** writes your next question to target the weakest one.

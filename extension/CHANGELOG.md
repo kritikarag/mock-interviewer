@@ -7,6 +7,9 @@
 - While the interviewer talks: **Skip** stops it and lets you answer, and **Repeat** says the question again from the start.
 - Listening uses the free **VS Code Speech** extension, which runs on your computer. If it isn't installed, Talk mode offers to install it with one click, or to type instead.
 - The "Speak here" editor is now plain text, so VS Code no longer opens a Markdown preview beside it.
+- New round in every field: **Grill me on my project**. Pick the folder open in VS Code (private projects work) or paste a public GitHub link, and say which part you built. It reads your code first, skipping dependencies, build output, binaries and secrets (.env files, keys, and anything that looks like a password or token is blanked out before the model sees it).
+- You see **What I understood** about your project before you start, and can correct it. The round goes pitch, architecture, decisions, code walk-through, what breaks, what you'd change. When the interviewer asks about code, that file opens beside the panel with the lines highlighted.
+- It checks what you say against the code: say "every request has a timeout" and it looks. The scorecard adds **What you said vs what the code shows**. Your project is never changed: the round's own files are kept in the extension's folder.
 
 ## 0.3.0
 

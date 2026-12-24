@@ -55,7 +55,8 @@ def save(s) -> Path:
         "saved_at": now,
         "challenge": {"folder": str(c.folder), "repo_root": str(c.repo_root), "title": c.title, "statement": c.statement,
                       "answer_diff": c.answer_diff, "kind": c.kind, "test_command": c.test_command, "language": c.language,
-                      "hidden_tests": c.hidden_tests},
+                      "hidden_tests": c.hidden_tests,
+                      "project_root": str(c.project_root) if c.project_root else None, "project_name": c.project_name},
         "settings": {"minutes": s.minutes, "style": s.style, "stuck_minutes": s.stuck_minutes, "test_command": s.test_command},
         "clock": {"started_at": s.clock.started_at, "pauses": s.clock.pauses,
                   "records": [{"stage": r.stage.id, "started_at": r.started_at, "ended_at": r.ended_at,
@@ -63,7 +64,7 @@ def save(s) -> Path:
         "last_progress_at": s.detector.last_progress_at,
         "hints": [h.__dict__ for h in s.hints.used],
         "notes": s.notes, "test_runs": s.test_runs, "observations": s.observations, "chat": s.chat,
-        "redactions": s.redactions,
+        "redactions": s.redactions, "claims": s.claims, "candidate_note": s.candidate_note,
         "starter_files": s.snapshot.files,
         "history": [msg_to_dict(m) for m in s.interviewer.history],
         "files": s.sandbox.list_files(),
@@ -119,7 +120,9 @@ def restore(data_dir: Path, interviewer_llm: LLMClient, grader_llm: LLMClient, e
                    title=data["challenge"]["title"], statement=data["challenge"]["statement"],
                    answer_diff=data["challenge"]["answer_diff"], kind=data["challenge"]["kind"],
                    test_command=data["challenge"]["test_command"], language=data["challenge"]["language"],
-                   hidden_tests=data["challenge"].get("hidden_tests"))
+                   hidden_tests=data["challenge"].get("hidden_tests"),
+                   project_root=Path(data["challenge"]["project_root"]) if data["challenge"].get("project_root") else None,
+                   project_name=data["challenge"].get("project_name"))
     st = data["settings"]
     kwargs = {"clock": clock} if clock else {}
     s = Session(ch, interviewer_llm, grader_llm, emit, test_command=st["test_command"], style=st["style"],
@@ -136,6 +139,8 @@ def restore(data_dir: Path, interviewer_llm: LLMClient, grader_llm: LLMClient, e
     s.hints.used = [HintUse(**h) for h in data["hints"]]
     s.notes, s.test_runs, s.observations, s.chat = data["notes"], data["test_runs"], data["observations"], data["chat"]
     s.redactions = data["redactions"]
+    s.claims = data.get("claims") or []
+    s.candidate_note = data.get("candidate_note") or ""
     s.snapshot.files = data["starter_files"]
     s._last_changed_chars = s.snapshot.changed_chars()
     s.interviewer.history = [msg_from_dict(m) for m in data["history"]]

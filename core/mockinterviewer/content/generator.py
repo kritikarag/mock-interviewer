@@ -40,6 +40,7 @@ from typing import Callable
 
 from ..agent.grader import extract_json
 from ..formats import CONVERSATION, get as get_format
+from ..formats import realistic
 from ..formats.catalog import default_round_for_kind, field as get_field, round_info
 from ..llm.base import AssistantMsg, LLMClient, UserMsg
 from ..workspace.tests import run_tests
@@ -505,6 +506,8 @@ class Spec:
     role: str = ""                       # the candidate's own words for the role, for "Any other role"
     project: str = ""                    # project rounds: a local folder or a public Git link
     project_part: str = ""               # project rounds: the part the candidate says they built
+    mode: str = "practice"               # "real": short prompt, hidden details, a clock that ends the round
+    run_code: bool = False               # real mode only: may the candidate run their code?
 
 
 def resolve(spec: Spec) -> Spec:
@@ -517,6 +520,8 @@ def resolve(spec: Spec) -> Spec:
     if r.get("soon") or not r.get("kind"):
         raise GenerationError(f"'{r['label']}' rounds aren't available yet")
     spec.kind = r["kind"]
+    if spec.round not in realistic.REAL_ROUNDS:
+        spec.mode = "practice"
     if spec.kind not in CONVERSATION:
         allowed = r.get("languages") or (get_field(spec.field_id) or {}).get("languages")
         if allowed and spec.language not in allowed:
@@ -558,7 +563,11 @@ class Generated:
         tags = [round_label(self.spec), *([where] if where else []), *self.spec.topics,
                 *([self.spec.custom_topic] if self.spec.custom_topic else []),
                 *([] if conv else [self.spec.language]), self.spec.difficulty.capitalize()]
-        return {"id": self.id, "title": self.challenge.title, "summary": self.summary, "files": self.files,
+        real = self.challenge.real
+        return {"id": self.id, "title": self.challenge.title, "mode": self.spec.mode,
+                "runCode": bool(real and real["run_code"]),
+                # A real interview's summary would describe the problem before the interviewer does.
+                "summary": "" if real else self.summary, "files": self.files,
                 "folder": str(self.challenge.folder), "kind": self.spec.kind, "round": self.spec.round,
                 "conversation": conv, "language": None if conv else self.spec.language,
                 "minutes": self.spec.minutes, "tags": tags, "hiddenTests": len(self.challenge.hidden_tests or []),
@@ -608,7 +617,8 @@ def available_languages() -> list[dict]:
 
 def build_prompt(spec: Spec) -> str:
     lang = LANGUAGES[spec.language]
-    fmt = get_format(spec.kind, spec.minutes)
+    real = spec.mode == "real"
+    fmt = realistic.get_real(spec.kind, spec.minutes) if real else get_format(spec.kind, spec.minutes)
     topics = ", ".join([*spec.topics, *([spec.custom_topic] if spec.custom_topic else [])]) or "any topic that suits the type"
     lines = [
         f"Challenge type: {KIND_BRIEF[spec.kind]}",
@@ -630,6 +640,8 @@ def build_prompt(spec: Spec) -> str:
         lines.append("Write 5 to 12 focused test cases, including edge cases. The statement's worked examples are "
                      "among them, with the same inputs and expected outputs.")
         lines.append(hidden.brief(spec.language))
+        if real:
+            lines.append(realistic.GENERATOR_BRIEF)
     else:
         lines.append(f"Language of the code in the diff: {spec.language}.")
     if spec.focus:
@@ -743,6 +755,8 @@ def check_shape(draft: dict, spec: Spec) -> list[str]:
             if _is_test_file(p) and starter.get(p) != solution[p]:
                 errors.append(f"solution_files changes the test file '{p}': the solution must pass the same tests")
         errors += hidden.shape_errors(draft, spec.language)
+        if spec.mode == "real":
+            errors += realistic.real_errors(draft)
         taken = {hidden.path_for(spec.language, n) for n in range(1, hidden.MAX_HIDDEN + 1)}
         for p in [*starter, *solution]:
             if p.replace("\\", "/") in taken:
@@ -961,6 +975,11 @@ def generate(llm: LLMClient, spec: Spec, workspace_root: Path, data_dir: Path,
     else:
         starter = {_safe_rel(k): v for k, v in draft["starter_files"].items()}
     starter["PROBLEM.md"] = draft["statement"]  # the checked statement always wins over a model-written PROBLEM.md
+    real = spec.mode == "real"
+    if real:
+        # No tests, and no problem page yet: the session writes PROBLEM.md when the coding part starts.
+        scaffold = LANGUAGES[spec.language].get("scaffold") or {}
+        starter = {k: v for k, v in starter.items() if k != "PROBLEM.md" and (k in scaffold or not _is_test_file(k))}
     _write(folder, starter)
     solution = {_safe_rel(k): v for k, v in (draft.get("solution_files") or {}).items()}
     issues = draft.get("issues") if spec.kind == "review" else None
@@ -981,6 +1000,7 @@ def generate(llm: LLMClient, spec: Spec, workspace_root: Path, data_dir: Path,
         test_command=None if spec.kind == "review" or conv else LANGUAGES[spec.language]["test_command"],
         language=None if conv else spec.language, hidden_tests=hidden_tests or None,
         project_root=reader.root if reader else None, project_name=reader.name if reader else None,
+        real=realistic.from_draft(draft, spec.run_code) if real else None,
     )
     progress(write_step, "done", str(folder))
     project = None

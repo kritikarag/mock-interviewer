@@ -52,7 +52,7 @@ def validate(card: dict, rubric: dict[str, str]) -> list[str]:
     return errors
 
 
-def grade(llm: LLMClient, evidence: dict, rubric: dict[str, str], max_attempts: int = 2) -> dict:
+def grade(llm: LLMClient, evidence: dict, rubric: dict[str, str], max_attempts: int = 2, notes: str = "") -> dict:
     prompt = (
         "Rubric (dimension: what a 4 looks like):\n"
         + "\n".join(f"- {k}: {v}" for k, v in rubric.items())
@@ -61,7 +61,7 @@ def grade(llm: LLMClient, evidence: dict, rubric: dict[str, str], max_attempts: 
     history = [UserMsg(prompt)]
     last_problem = ""
     for _ in range(max_attempts):
-        reply = llm.complete(GRADER_SYSTEM, history, None)
+        reply = llm.complete(GRADER_SYSTEM + (f"\n\n{notes}" if notes else ""), history, None)
         try:
             card = extract_json(reply.text)
             errors = validate(card, rubric)
@@ -79,15 +79,26 @@ def to_markdown(card: dict, meta: dict) -> str:
     lines = [
         f"# {meta['title']} · {meta['date']}",
         "",
-        f"Format: {meta['format']} · Model: {meta['model']} · Total: {meta['total']} · Hints: {meta['hints']}",
+        f"Format: {meta['format']} · Model: {meta['model']} · Total: {meta['total']}"
+        + ("" if card.get("real") else f" · Hints: {meta['hints']}"),
         "",
-        f"**Overall {card['overall']}/4.** {card.get('verdict', '')}",
+        f"**{card['decision']}.** {card.get('verdict', '')}" if card.get("decision")
+        else f"**Overall {card['overall']}/4.** {card.get('verdict', '')}",
         "",
         "| Dimension | Score | Evidence |",
         "| --- | --- | --- |",
     ]
     for dim, s in card["scores"].items():
         lines.append(f"| {dim} | {s['score']} | {str(s['evidence']).replace('|', '/')} |")
+    real = card.get("real")
+    if real:
+        asked = sum(d["asked"] for d in real["details"])
+        lines += ["", f"## You asked about {asked} of {len(real['details'])} hidden details", "",
+                  "The problem left these out on purpose. Asking about them is part of the interview.", ""]
+        lines += [f"- **{'Asked' if d['asked'] else 'Missed'}: {d['name']}.** {d['answer']} {d['why']}" for d in real["details"]]
+        lines += ["", "You reached the follow-up part." if real["follow_up"] else "You didn't get to the follow-up part.",
+                  f"Nudges from the interviewer: {real['nudges']}. Breaks: {real['breaks']} (not counted against you). "
+                  + ("The clock ended the round." if real["ended_by_clock"] else "You ended the round before time ran out.")]
     hidden = card.get("hidden_tests")
     if hidden and hidden.get("total"):
         lines += ["", f"## Hidden tests: {hidden['passed']} of {hidden['total']} passed", ""]

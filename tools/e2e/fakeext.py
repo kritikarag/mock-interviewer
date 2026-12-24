@@ -11,10 +11,10 @@ CORE = str(Path(__file__).resolve().parents[2] / "core")
 
 
 class Ext:
-    def __init__(self, bridge: Path, home: Path, log: Path):
+    def __init__(self, bridge: Path, home: Path, log: Path, extra_path: str = ""):
         self.bridge, self.log = bridge, log
         bridge.mkdir(parents=True, exist_ok=True); home.mkdir(parents=True, exist_ok=True)
-        env = {**os.environ, "PYTHONPATH": CORE, "HOME": str(home), "USERPROFILE": str(home),
+        env = {**os.environ, "PYTHONPATH": os.pathsep.join(p for p in (extra_path, CORE) if p), "HOME": str(home), "USERPROFILE": str(home),
                "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"}
         self.p = subprocess.Popen([sys.executable, "-m", "mockinterviewer.rpc"], stdin=subprocess.PIPE,
                                   stdout=subprocess.PIPE, stderr=open(log.with_suffix(".stderr"), "w"),

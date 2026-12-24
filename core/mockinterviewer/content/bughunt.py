@@ -29,6 +29,7 @@ class Challenge:
     hidden_tests: list[dict] | None = None  # generated questions only: see content/hidden.py
     project_root: Path | None = None        # project rounds: the candidate's own project (read-only)
     project_name: str | None = None
+    real: dict | None = None  # real interview mode: prompt, details, follow_up, run_code (formats/realistic.py)
 
 
 def _git(repo: Path, *args: str) -> str | None:

@@ -55,7 +55,7 @@ def save(s) -> Path:
         "saved_at": now,
         "challenge": {"folder": str(c.folder), "repo_root": str(c.repo_root), "title": c.title, "statement": c.statement,
                       "answer_diff": c.answer_diff, "kind": c.kind, "test_command": c.test_command, "language": c.language,
-                      "hidden_tests": c.hidden_tests,
+                      "hidden_tests": c.hidden_tests, "real": c.real,
                       "project_root": str(c.project_root) if c.project_root else None, "project_name": c.project_name},
         "settings": {"minutes": s.minutes, "style": s.style, "stuck_minutes": s.stuck_minutes, "test_command": s.test_command},
         "clock": {"started_at": s.clock.started_at, "pauses": s.clock.pauses,
@@ -65,6 +65,7 @@ def save(s) -> Path:
         "hints": [h.__dict__ for h in s.hints.used],
         "notes": s.notes, "test_runs": s.test_runs, "observations": s.observations, "chat": s.chat,
         "redactions": s.redactions, "claims": s.claims, "candidate_note": s.candidate_note,
+        "details_found": s.details_found, "follow_up": s.follow_up, "nudges": s.nudges,
         "starter_files": s.snapshot.files,
         "history": [msg_to_dict(m) for m in s.interviewer.history],
         "files": s.sandbox.list_files(),
@@ -102,7 +103,7 @@ def summary(data_dir: Path) -> dict | None:
         worked -= end - rec["paused_since"]
     return {"title": data["challenge"]["title"], "kind": data["challenge"]["kind"], "language": data["challenge"]["language"],
             "stage": rec["stage"], "elapsed_s": max(0, round(worked)), "saved_at": data["saved_at"],
-            "folder": data["challenge"]["folder"], "files": data["files"]}
+            "folder": data["challenge"]["folder"], "files": data["files"], "mode": "real" if data["challenge"].get("real") else "practice"}
 
 
 def discard(data_dir: Path) -> None:
@@ -120,7 +121,7 @@ def restore(data_dir: Path, interviewer_llm: LLMClient, grader_llm: LLMClient, e
                    title=data["challenge"]["title"], statement=data["challenge"]["statement"],
                    answer_diff=data["challenge"]["answer_diff"], kind=data["challenge"]["kind"],
                    test_command=data["challenge"]["test_command"], language=data["challenge"]["language"],
-                   hidden_tests=data["challenge"].get("hidden_tests"),
+                   hidden_tests=data["challenge"].get("hidden_tests"), real=data["challenge"].get("real"),
                    project_root=Path(data["challenge"]["project_root"]) if data["challenge"].get("project_root") else None,
                    project_name=data["challenge"].get("project_name"))
     st = data["settings"]
@@ -141,6 +142,8 @@ def restore(data_dir: Path, interviewer_llm: LLMClient, grader_llm: LLMClient, e
     s.redactions = data["redactions"]
     s.claims = data.get("claims") or []
     s.candidate_note = data.get("candidate_note") or ""
+    s.details_found = data.get("details_found") or []
+    s.follow_up, s.nudges = bool(data.get("follow_up")), data.get("nudges") or 0
     s.snapshot.files = data["starter_files"]
     s._last_changed_chars = s.snapshot.changed_chars()
     s.interviewer.history = [msg_from_dict(m) for m in data["history"]]

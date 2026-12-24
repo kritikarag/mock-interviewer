@@ -58,3 +58,8 @@ jobs:
           python tools/e2e/canned_conversation.py "$RUNNER_TEMP/c2/bridge" &
           python tools/e2e/conversation.py "$RUNNER_TEMP/c2" behavioral other "" "Salesforce developer"
           python -c "import json,sys; r=json.load(open(sys.argv[1])); print(r); sys.exit(0 if r['ok'] else 1)" "$RUNNER_TEMP/c2/result.json"
+      - name: Real interview, end to end (scripted model)
+        shell: bash
+        run: |
+          python tools/e2e/realistic.py "$RUNNER_TEMP/r1" Python
+          python tools/e2e/realistic.py "$RUNNER_TEMP/r2" JavaScript

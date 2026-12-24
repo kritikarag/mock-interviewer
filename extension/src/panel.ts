@@ -162,6 +162,14 @@ export function panelHtml(): string {
   .res.ok { background: var(--accent); color: var(--on-accent); } .res.bad { border: 2px solid var(--warn); color: var(--warn); font-weight: 700; }
   #scHidden pre { margin: 0 2px 10px 28px; padding: 8px 10px; border-radius: 6px; background: var(--vscode-textCodeBlock-background, rgba(128,128,128,.12));
     font-family: var(--vscode-editor-font-family); font-size: 11.5px; white-space: pre-wrap; word-break: break-word; }
+  /* real interview mode */
+  .modes { display: flex; flex-direction: column; gap: 6px; }
+  .nudge .bubble { background: rgba(215, 162, 11, .16); }
+  .clock.low { color: var(--vscode-errorForeground); font-weight: 700; }
+  #timesUp { display: none; margin: 10px 14px 0; padding: 8px 10px; border: 1px solid var(--warn); border-radius: 6px; font-size: 12.5px; line-height: 1.45; }
+  .found { border: 1px solid var(--border); border-radius: 8px; padding: 8px 11px; font-size: 12.5px; line-height: 1.45; }
+  .found b.ask { color: var(--accent); } body.vscode-dark .found b.ask, body.vscode-high-contrast .found b.ask { color: #b9a2ff; }
+  .found b.miss { color: var(--vscode-errorForeground); }
 </style></head>
 <body>
 
@@ -182,10 +190,13 @@ export function panelHtml(): string {
     <input type="text" id="projUrl" placeholder="https://github.com/you/your-project" aria-label="Repository link">
     <label class="small" for="projPart" style="margin-top:8px;display:block">Which part did you build? <span class="muted">(optional)</span></label>
     <input type="text" id="projPart" placeholder="e.g. the API and the job queue; the frontend was a teammate's"></div>
+  <div id="modeWrap" style="display:none"><h2>How should it run?</h2><div class="modes" id="modes"></div>
+    <div id="runWrap" style="margin-top:12px"><h2>Running your code</h2><div class="seg" id="runs"></div><p class="sub" id="runNote"></p></div></div>
   <div><h2>Topics <span class="muted" style="font-weight:400">(pick up to 3)</span></h2><div class="chips" id="topics"></div>
     <label class="small" for="custom" id="customLabel">Or describe your own</label><input type="text" id="custom" placeholder="e.g. rate limiter for a payments API"></div>
   <div id="langWrap"><h2>Language</h2><div class="chips" id="langs"><span class="muted">Checking what's installed...</span></div><p class="sub" id="langNote" style="display:none"></p></div>
   <div class="grid2" style="gap:12px"><div><h2>Difficulty</h2><div class="seg" id="diffs"></div></div><div><h2>Length</h2><div class="seg" id="durs"></div></div></div>
+  <p class="sub" id="lenNote" style="margin-top:-8px"></p>
   <div><h2>Interviewer</h2><div class="seg" id="styles"></div></div>
   <div><h2>How you'll answer</h2><div class="grid2" id="answers"></div></div>
   <button class="primary" id="generate">Generate question</button>
@@ -207,7 +218,8 @@ export function panelHtml(): string {
     <div id="pvUnderstood"></div>
     <label class="small" for="pvCorrect" style="display:block;margin-top:8px">Anything I got wrong? <span class="muted">(optional, the interviewer will take it into account)</span></label>
     <input type="text" id="pvCorrect" placeholder="e.g. The queue is Redis, not in-memory; I didn't write the frontend"></div>
-  <div class="box"><b>Created in your workspace</b><div id="pvFiles" class="mono" style="margin-top:4px"></div>
+  <div class="box" id="pvReal" style="display:none"><b>Before you start</b><div class="sub" id="pvRealText"></div></div>
+  <div class="box" id="pvMade"><b>Created in your workspace</b><div id="pvFiles" class="mono" style="margin-top:4px"></div>
     <div class="sub" id="pvCheck" style="margin-top:6px"></div></div>
   <div class="box hiddenbox" id="pvHidden" style="display:none"><svg class="lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><div><b id="pvHiddenCount"></b>
     <div class="sub">They run when you finish and count toward your score. You'll see what each one checked on the scorecard.</div></div></div>
@@ -225,7 +237,7 @@ export function panelHtml(): string {
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg></button>
     </div>
     <div class="stages" id="stages"></div>
-    <div class="goal"><b>Goal now: </b><span id="goal"></span></div>
+    <div class="goal" id="goalBox"><b>Goal now: </b><span id="goal"></span></div>
     <div id="tbMenu" role="dialog" aria-label="Interviewer voice">
       <div style="font-weight:600">Interviewer voice</div>
       <label class="chk"><input type="checkbox" id="tbOn"><span>Read the interviewer's replies aloud</span></label>
@@ -236,6 +248,7 @@ export function panelHtml(): string {
       <div class="row"><button class="ghost" id="tbTest">Test voice</button><span class="spacer"></span><button class="primary" id="tbDone" style="min-height:32px">Done</button></div>
     </div>
   </div>
+  <div id="timesUp" role="status">Coding time is over and your code is locked. Use the last minutes for your questions.</div>
   <div id="log" aria-live="polite"></div>
   <div id="offer"><div id="offerText"></div>
     <div class="row" style="margin-top:6px"><button class="primary" id="offerYes">Give me a hint</button><button class="ghost" id="offerNo">More time</button></div></div>
@@ -256,6 +269,7 @@ export function panelHtml(): string {
     <div id="voiceTip" role="status"></div>
     <div class="row">
       <button class="ghost" id="tests">Run tests<span class="badge" id="testsBadge">-</span></button>
+      <button class="ghost" id="runCode" style="display:none">Run my code</button>
       <button class="ghost" id="hint">Hint<span class="badge" id="hintBadge">0/4</span></button>
       <span class="spacer"></span><button class="primary" id="next">Next stage</button>
     </div>
@@ -269,6 +283,8 @@ export function panelHtml(): string {
   <div class="row" style="flex-wrap:nowrap;gap:12px"><div class="overall" id="scOverall"></div>
     <div><h1 id="scVerdict"></h1><div class="sub" id="scMeta"></div></div></div>
   <div id="scClaims"></div>
+  <p id="scWhy" style="margin:0;line-height:1.5"></p>
+  <div id="scReal" style="display:flex;flex-direction:column;gap:7px"></div>
   <div id="scHidden" aria-label="Hidden tests"></div>
   <div id="scDims" style="display:flex;flex-direction:column;gap:8px"></div>
   <div class="box"><b>Next focus</b><div id="scFocus" style="margin-top:3px"></div></div>
@@ -278,8 +294,9 @@ export function panelHtml(): string {
 
 <div id="pause" role="dialog" aria-modal="true" aria-label="Interview paused"><div class="panel">
   <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#6d3df5" stroke-width="2" stroke-linecap="round" style="align-self:center" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M10 8v8M14 8v8"/></svg>
-  <h2>Interview paused</h2>
-  <p class="sub" style="font-size:12.5px">The clock is stopped at <b id="pauseClock"></b>. The interviewer stays quiet and your challenge files are closed until you resume. Pauses are listed on the scorecard but not penalised.</p>
+  <h2 id="pauseTitle">Interview paused</h2>
+  <p class="sub" id="pauseReal" style="font-size:12.5px;display:none">Real interviews don't pause, so this break is noted on your scorecard. It doesn't lower your score. Your files are closed until you resume.</p>
+  <p class="sub" id="pauseText" style="font-size:12.5px">The clock is stopped at <b id="pauseClock"></b>. The interviewer stays quiet and your challenge files are closed until you resume. Pauses are listed on the scorecard but not penalised.</p>
   <button class="primary" id="resume" style="min-height:42px;font-size:14px">Resume</button>
   <button class="ghost" id="saveLater">Save and finish later</button>
   <button class="ghost" id="pauseEnd">End and grade</button>
@@ -304,8 +321,8 @@ export function panelHtml(): string {
   let STEP_NAMES = CODE_STEPS;
 
   const saved = vscode.getState() || {};
-  let setup = Object.assign({ field: 'swe', round: '', role: '', topics: [], custom: '', language: 'Python', difficulty: 'medium', minutes: 45, style: 'strict', answer: 'talk',
-                              projSrc: 'open', projUrl: '', projPart: '' }, saved.setup || {});
+  let setup = Object.assign({ field: 'swe', round: '', role: '', topics: [], custom: '', language: 'Python', difficulty: 'medium', minutes: 45, style: 'strict', mode: 'practice', runCode: false,
+                              answer: 'talk', projSrc: 'open', projUrl: '', projPart: '' }, saved.setup || {});
   let hasFolder = true;
   if (!setup.round) setup.round = setup.kind || 'coding';   // setups saved by older versions had only a kind
   let langs = null, preview = null, lastSpec = null, state = null, receivedAt = 0, mode = 'say', notes = '', paused = false, lastCard = null, testsTotal = null;
@@ -334,6 +351,9 @@ export function panelHtml(): string {
   function typeLabel(k) { return KIND_LABELS[k] || k; }
   const fieldOf = (id) => CAT && (CAT.fields.find(f => f.id === id) || CAT.fields[0]);
   const roundOf = (id) => CAT && CAT.rounds[id];
+  // Rounds that can run as a real interview (core: formats/realistic.py).
+  const REAL_ROUNDS = ['algorithms', 'coding'];
+  const isReal = (sp) => sp.mode === 'real' && REAL_ROUNDS.includes(sp.round);
   const isConv = (sp) => { const r = roundOf(sp.round); return !!r && CONVERSATION.includes(r.kind); };
   function allowedLangs(sp) { const r = roundOf(sp.round) || {}; return r.languages || (fieldOf(sp.field) || {}).languages || null; }
   function specSummary(sp) {
@@ -341,7 +361,7 @@ export function panelHtml(): string {
     const f = fieldOf(sp.field), r = roundOf(sp.round) || { label: sp.round };
     const where = f.id === 'other' ? (sp.role || 'Any role') : f.id === 'swe' ? '' : f.name;
     const t = [...sp.topics, ...(sp.custom ? [sp.custom] : [])].join(', ');
-    return [r.label, where, t, isConv(sp) ? '' : sp.language, cap(sp.difficulty), sp.minutes + ' min'].filter(Boolean).join(' · ');
+    return [r.label, where, t, isReal(sp) ? 'Real interview' : '', isConv(sp) ? '' : sp.language, cap(sp.difficulty), sp.minutes + ' min'].filter(Boolean).join(' · ');
   }
   function renderSetup() {
     if (!CAT) return;
@@ -386,6 +406,16 @@ export function panelHtml(): string {
     }
     chips($('diffs'), DIFFS.map(d => ({ id: d, label: cap(d) })), it => it.id === setup.difficulty, it => setup.difficulty = it.id);
     chips($('durs'), DURS.map(d => ({ id: d, label: d + ' min' })), it => it.id === setup.minutes, it => setup.minutes = it.id);
+    const canReal = REAL_ROUNDS.includes(setup.round), real = isReal(setup);
+    $('modeWrap').style.display = canReal ? '' : 'none';
+    chips($('modes'), [
+      { id: 'practice', html: '<b>Practice</b><span>The full problem up front, hints when you want them, and the clock never cuts you off.</span>' },
+      { id: 'real', html: '<b>Real interview</b><span>A short problem you have to ask about, a clock that ends the round, and no hint button.</span>' },
+    ], it => it.id === (real ? 'real' : 'practice'), it => setup.mode = it.id, 'card');
+    $('runWrap').style.display = real ? '' : 'none';
+    chips($('runs'), [{ id: false, label: 'Off' }, { id: true, label: 'Allowed' }], it => it.id === !!setup.runCode, it => setup.runCode = it.id);
+    $('runNote').textContent = setup.runCode ? "You can run your code, but you get no tests. Write your own." : 'You check your code by hand, as in many big-company rounds. It is run after the interview, for your scorecard.';
+    $('lenNote').textContent = real ? '5 min introductions, ' + (setup.minutes - 10) + ' min coding, 5 min for your questions.' : '';
     chips($('styles'), STYLES.map(d => ({ id: d, label: cap(d) })), it => it.id === setup.style, it => setup.style = it.id);
     chips($('answers'), [
       { id: 'talk', html: '<b>🎙 Talk</b><span>The interviewer speaks and listens, like a real call. Your answer sends when you pause.</span>' },
@@ -407,7 +437,7 @@ export function panelHtml(): string {
     const r = roundOf(setup.round);
     lastSpec = { round: setup.round, kind: r.kind, field: setup.field, role: setup.field === 'other' ? setup.role : '',
                  language: isConv(setup) ? null : setup.language, topics: setup.topics, customTopic: setup.custom,
-                 difficulty: setup.difficulty, minutes: setup.minutes, ...extra };
+                 difficulty: setup.difficulty, minutes: setup.minutes, mode: isReal(setup) ? 'real' : 'practice', runCode: isReal(setup) && !!setup.runCode, ...extra };
     if (r.kind === 'project') {
       if (setup.projSrc === 'link' && !/^https:\\/\\/(github\\.com|gitlab\\.com|bitbucket\\.org)\\/[^/\\s]+\\/[^/\\s]+/.test(setup.projUrl)) {
         $('summary').textContent = 'Paste a link like https://github.com/you/your-project, or pick the folder open in VS Code.'; $('projUrl').focus(); return;
@@ -664,9 +694,9 @@ export function panelHtml(): string {
     };
   })();
   $('send').onclick = submit;
-  $('tests').onclick = () => send('runTests');
+  $('tests').onclick = $('runCode').onclick = () => send('runTests');
   $('hint').onclick = () => send('acceptHint');
-  $('next').onclick = () => { if (isLastStage()) send('end'); else send('nextStage'); };
+  $('next').onclick = () => { if (state && state.real || isLastStage()) send('end'); else send('nextStage'); };
   $('pauseBtn').onclick = $('pauseLink').onclick = () => send('pause');
   $('resume').onclick = () => send('resume');
   $('saveLater').onclick = () => send('saveForLater');
@@ -690,6 +720,8 @@ export function panelHtml(): string {
     const i = state.stages.findIndex(s => s.id === state.current_stage);
     const cur = state.stages[i];
     const el = cur.elapsed_s + drift;
+    renderMode(!!state.real);
+    if (state.real) return renderReal(drift);
     $('clock').textContent = mmss(el) + ' / ' + mmss(cur.budget_s);
     $('clock').className = 'clock' + (el > cur.budget_s ? ' over' : '');
     $('pauseClock').textContent = mmss(el) + ' in ' + cur.name;
@@ -702,6 +734,26 @@ export function panelHtml(): string {
     const noTests = state.uses_tests === false || state.format === 'review' || CONVERSATION.includes(state.format);
     $('tests').style.display = noTests ? 'none' : '';
     if (CONVERSATION.includes(state.format) && mode === 'say') $('composer').placeholder = 'Answer the interviewer, or click the mic and talk...';
+  }
+  // What a real interview hides: goals, hints, tests and the stage button. The interviewer and the clock run it.
+  function renderMode(real) {
+    $('goalBox').style.display = $('hint').style.display = real ? 'none' : '';
+    $('runCode').style.display = real ? '' : 'none';
+    $('pauseLink').textContent = real ? 'Something came up' : 'Pause';
+    $('pauseBtn').title = real ? 'Something came up: stop the clock (Ctrl+Alt+P)' : 'Pause (Ctrl+Alt+P)';
+    $('pauseTitle').textContent = real ? 'The clock is stopped' : 'Interview paused';
+    $('pauseReal').style.display = real ? '' : 'none'; $('pauseText').style.display = real ? 'none' : '';
+    $('timesUp').style.display = real && state.locked ? 'block' : 'none';
+    if (!real) $('next').style.display = '';
+  }
+  function renderReal(drift) {
+    const left = Math.max(0, state.left_s - drift);
+    $('clock').textContent = mmss(left) + ' left'; $('clock').className = 'clock' + (left <= 300 ? ' low' : '');
+    $('total').textContent = 'Real interview · ' + Math.round(state.total_budget_s / 60) + ' min';
+    $('stages').innerHTML = state.stages.map(s => '<div class="stage ' + s.status + '" style="flex:' + s.budget_s + ' 1 64px"><div class="bar"></div><div class="nm">' + esc(s.name) + '</div></div>').join('');
+    $('tests').style.display = 'none';
+    $('runCode').disabled = !state.run_code || state.current_stage !== 'coding'; $('runCode').textContent = state.run_code ? 'Run my code' : 'Running is off';
+    $('next').style.display = state.locked ? '' : 'none'; $('next').textContent = 'End interview';
   }
   setInterval(render, 1000);
   function setPaused(p) {
@@ -716,9 +768,13 @@ export function panelHtml(): string {
   const hintsText = (n) => n === 1 ? '1 hint' : n + ' hints';
   function renderScore(card) {
     lastCard = card;
+    const real = card.real;
+    renderFound(real);
     $('scOverall').textContent = card.overall + '/4';
-    $('scVerdict').textContent = card.verdict || 'Interview graded';
-    $('scMeta').textContent = (preview ? preview.title + ' · ' : '') + (state ? mmss(state.total_elapsed_s) : '') + ' · ' + hintsText((state && state.hints_used || []).length);
+    $('scVerdict').textContent = real ? card.decision : card.verdict || 'Interview graded';
+    $('scWhy').textContent = real ? card.verdict || '' : '';
+    $('scMeta').textContent = real ? [preview ? preview.title : '', 'Real interview', real.ended_by_clock ? 'ended by the clock' : 'ended early',
+      real.nudges === 1 ? '1 nudge' : real.nudges + ' nudges', real.breaks ? (real.breaks === 1 ? '1 break' : real.breaks + ' breaks') : ''].filter(Boolean).join(' · ') : (preview ? preview.title + ' · ' : '') + (state ? mmss(state.total_elapsed_s) : '') + ' · ' + hintsText((state && state.hints_used || []).length);
     $('scDims').innerHTML = Object.entries(card.scores || {}).map(([k, v]) =>
       '<div class="dim" title="' + esc(v.evidence) + '"><div class="row"><span>' + esc(k.replace(/_/g, ' ')) + '</span><span class="spacer"></span><span class="muted">' + v.score + ' / 4</span></div>' +
       '<div class="track"><div class="fill' + (v.score < 3 ? ' low' : '') + '" style="width:' + (v.score * 25) + '%"></div></div></div>').join('');
@@ -756,11 +812,18 @@ export function panelHtml(): string {
     if (list) out.push('</ul>');
     return out.join('');
   }
+  function renderFound(real) {
+    if (!real) { $('scReal').innerHTML = ''; return; }
+    const asked = real.details.filter(d => d.asked).length;
+    $('scReal').innerHTML = '<div><b>You asked about ' + asked + ' of ' + real.details.length + ' hidden details</b><div class="sub">The problem left these out on purpose. Asking about them is part of the interview.</div></div>' +
+      real.details.map(d => '<div class="found"><b class="' + (d.asked ? 'ask' : 'miss') + '">' + (d.asked ? 'Asked' : 'Missed') + '</b> <b>' + esc(d.name) + '</b><div class="muted">' + esc(d.answer) + ' ' + esc(d.why) + '</div></div>').join('') +
+      '<div class="sub">' + (real.follow_up ? 'You reached the follow-up part.' : "You didn't get to the follow-up part.") + '</div>';
+  }
   function renderHidden(h) {
     const box = $('scHidden');
     if (!h || !h.total) { box.style.display = 'none'; box.innerHTML = ''; return; }
-    const badge = $('testsBadge').textContent, visible = badge.includes('/') ? 'Visible tests: ' + badge + ' at your last run. ' : '';
-    box.innerHTML = '<div class="row" style="flex-wrap:nowrap">' + LOCK_SVG + '<b>Hidden tests</b><span class="spacer"></span><b>' +
+    const real = lastCard && lastCard.real, badge = real ? '' : $('testsBadge').textContent, visible = badge.includes('/') ? 'Visible tests: ' + badge + ' at your last run. ' : '';
+    box.innerHTML = '<div class="row" style="flex-wrap:nowrap">' + LOCK_SVG + '<b>' + (real ? 'Checks on your code' : 'Hidden tests') + '</b><span class="spacer"></span><b>' +
       h.passed + ' of ' + h.total + ' passed</b></div>' +
       '<div class="segs">' + h.results.map(r => '<div class="seg1' + (r.ok ? '' : ' bad') + '"></div>').join('') + '</div>' +
       '<div class="sub" style="margin-bottom:4px">' + visible + (h.results.some(r => r.detail) ? 'Open a failed test to see what went wrong.' : '') + '</div>' +
@@ -792,7 +855,14 @@ export function panelHtml(): string {
         $('pvCheck').textContent = preview.conversation ? 'The questions, follow-ups and model answers are kept from you; the interviewer and grader use them.'
           : preview.kind === 'review' ? 'The planted issues are kept from you; the interviewer and grader use them.'
           : 'Checked before you see it: the tests fail on the starter code and pass on a hidden reference solution.';
-        $('pvHidden').style.display = preview.hiddenTests ? 'flex' : 'none';
+        const rl = preview.mode === 'real';
+        $('pvReal').style.display = rl ? '' : 'none'; $('pvMade').style.display = rl ? 'none' : '';
+        if (rl) {
+          $('pvSummary').textContent = "You'll see the problem after introductions, as you would on the day.";
+          $('pvRealText').innerHTML = ['The problem is short on purpose. Ask about anything unclear.', 'The interviewer steps in if you are stuck for a few minutes.',
+            'Coding stops with 5 minutes left, even if you are not finished.', preview.runCode ? 'You can run your code, but you get no tests.' : "You can't run your code. Trace it by hand."].map(x => '<div style="margin-top:5px">' + esc(x) + '</div>').join('');
+        }
+        $('pvHidden').style.display = preview.hiddenTests && !rl ? 'flex' : 'none';
         $('pvHiddenCount').textContent = preview.hiddenTests + ' hidden tests';
         $('pvProject').classList.toggle('on', !!preview.project);
         $('pvReady').textContent = preview.project ? 'Your round is ready' : 'Your question is ready';
@@ -803,6 +873,7 @@ export function panelHtml(): string {
             (p.skipped ? '. Skipped ' + p.skipped + ' files: dependencies, build output, binaries and secrets.' : '.');
           $('pvUnderstood').innerHTML = mdLite(p.understood || preview.summary);
           $('pvCorrect').value = '';
+          $('pvMade').style.display = 'none';  // the round's own files are kept outside the project
         }
         $('start').disabled = false;
         show('preview'); break;
@@ -813,16 +884,17 @@ export function panelHtml(): string {
       case 'state': {
         const before = state && state.current_stage;
         state = ev.state; receivedAt = Date.now(); setPaused(!!state.paused);
-        $('hiddenNote').style.display = state.hidden_tests ? 'flex' : 'none';
+        $('hiddenNote').style.display = state.hidden_tests && !state.real ? 'flex' : 'none';
         $('hiddenNoteText').textContent = '+ ' + state.hidden_tests + ' hidden tests run when you finish';
-        if (before && before !== state.current_stage && !state.paused) {
+        if (before && before !== state.current_stage && !state.paused && !state.real) {
           const cur = state.stages.find(s => s.id === state.current_stage);
           if (cur) talk.enqueue('Next stage: ' + cur.name + '. ' + (cur.goal || ''), null);
         }
         if (!document.getElementById('interview').classList.contains('on') && !document.getElementById('score').classList.contains('on')) show('interview');
         render(); break;
       }
-      case 'message': talk.enqueue(ev.text, add('', 'Interviewer', ev.text, true)); break;
+      case 'message': talk.enqueue(ev.text, add(ev.nudge ? 'nudge' : '', 'Interviewer', ev.text, true)); break;
+      case 'run': add('sys', 'Your code' + (ev.command ? ' · ' + ev.command : ''), ev.output); break;
       case 'hint': talk.enqueue(ev.text, add('hint', 'Hint · ' + ev.level, ev.text, true)); break;
       case 'talkBack': talk.settings(ev); break;
       case 'ttsDone': talk.done(ev.id, ev.ok, ev.error); break;
@@ -867,7 +939,7 @@ export function panelHtml(): string {
       case 'saved': renderSaved(ev.summary); break;
       case 'history':
         for (const c of ev.chat || []) {
-          if (c.who === 'interviewer') add('', 'Interviewer', c.text, true);
+          if (c.who === 'interviewer') add(c.nudge ? 'nudge' : '', 'Interviewer', c.text, true);
           else if (c.who === 'candidate') add('me', 'You', c.text);
           else if (c.who === 'hint') add('hint', 'Hint · ' + c.level, c.text, true);
         }

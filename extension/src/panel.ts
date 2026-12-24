@@ -67,6 +67,10 @@ export function panelHtml(): string {
   .card b { display: block; font-size: 12.5px; }
   .card span { display: block; font-size: 11.5px; color: var(--muted); margin-top: 2px; line-height: 1.35; }
   .card.sel { border: 2px solid var(--accent); padding: 7px 9px; background: var(--tint); }
+  .card:disabled { opacity: .5; cursor: not-allowed; }
+  .card .soon { display: inline-block; font-size: 10px; margin-top: 4px; padding: 0 6px; border-radius: 8px; border: 1px solid var(--border); color: var(--muted); }
+  .wsnote { font-size: 12px; line-height: 1.45; padding: 7px 9px; border-radius: 6px; background: var(--tint); margin-top: 8px; }
+  .wsnote b { color: var(--accent); } body.vscode-dark .wsnote b, body.vscode-high-contrast .wsnote b { color: #b9a2ff; }
   .chips { display: flex; flex-wrap: wrap; gap: 5px; }
   .chip { min-height: 28px; padding: 0 10px; border: 1px solid var(--border); background: transparent; color: inherit; }
   .chip.sel { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
@@ -153,11 +157,14 @@ export function panelHtml(): string {
     <div style="font-weight:600;margin-top:3px" id="savedTitle"></div><div class="sub" id="savedMeta"></div>
     <div class="row" style="margin-top:8px"><button class="primary" id="resumeSaved">Resume interview</button><button class="ghost" id="discardSaved">Discard</button></div>
   </div>
-  <div><h1>New interview</h1><p class="sub">Pick what to practise. A fresh question is generated and checked for you.</p></div>
-  <div><h2>Challenge type</h2><div class="grid2" id="types"></div></div>
+  <div><h1>New interview</h1><p class="sub">Pick any kind of interview. A fresh question is generated and checked for you.</p></div>
+  <div><h2>Interview type</h2><div class="grid2" id="fields"><span class="muted">Loading...</span></div>
+    <div id="roleWrap" style="display:none"><label class="small" for="role">Describe the role or interview</label>
+    <input type="text" id="role" placeholder="e.g. Salesforce developer, quant researcher, game QA"></div></div>
+  <div><h2>Round</h2><div class="grid2" id="rounds"></div><div class="wsnote" id="wsNote"></div></div>
   <div><h2>Topics <span class="muted" style="font-weight:400">(pick up to 3)</span></h2><div class="chips" id="topics"></div>
-    <label class="small" for="custom">Or describe your own</label><input type="text" id="custom" placeholder="e.g. rate limiter for a payments API"></div>
-  <div><h2>Language</h2><div class="chips" id="langs"><span class="muted">Checking what's installed...</span></div></div>
+    <label class="small" for="custom" id="customLabel">Or describe your own</label><input type="text" id="custom" placeholder="e.g. rate limiter for a payments API"></div>
+  <div id="langWrap"><h2>Language</h2><div class="chips" id="langs"><span class="muted">Checking what's installed...</span></div><p class="sub" id="langNote" style="display:none"></p></div>
   <div class="grid2" style="gap:12px"><div><h2>Difficulty</h2><div class="seg" id="diffs"></div></div><div><h2>Length</h2><div class="seg" id="durs"></div></div></div>
   <div><h2>Interviewer</h2><div class="seg" id="styles"></div></div>
   <button class="primary" id="generate">Generate question</button>
@@ -255,15 +262,18 @@ export function panelHtml(): string {
   const mmss = (s) => { s = Math.max(0, Math.round(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
   const send = (type, extra = {}) => vscode.postMessage({ type, ...extra });
 
-  const TYPES = [['coding', 'Practical coding', 'Build a small feature with tests'], ['algorithms', 'Algorithms', 'Data structures and problem solving'],
-                 ['debugging', 'Debugging', 'Find and fix a planted bug'], ['review', 'Code review', 'Review a pull request diff']];
-  const TOPICS = ['Arrays & strings', 'Hash maps', 'Graphs', 'Dynamic programming', 'Caching', 'Concurrency', 'APIs & HTTP', 'SQL & data', 'Async & queues', 'Testing'];
+  // Interview types (fields), their rounds and workspaces come from the core's catalog.json, sent by the extension.
+  let CAT = null;
+  const CONVERSATION = ['concepts', 'behavioral'];
   const DIFFS = ['easy', 'medium', 'hard'], DURS = [30, 45, 60], STYLES = ['strict', 'friendly'];
   const LOCK_SVG = '<svg class="lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
-  const STEP_NAMES = ['Draft the question', 'Check the tests fail on the starter code', 'Check the reference solution passes', 'Check the hidden tests', 'Write files to your workspace'];
+  const CODE_STEPS = ['Draft the question', 'Check the tests fail on the starter code', 'Check the reference solution passes', 'Check the hidden tests', 'Write files to your workspace'];
+  const CONV_STEPS = ['Draft the question plan', 'Check every question has follow-ups and a model answer', "Check the brief doesn't give the questions away", 'Write files to your workspace'];
+  let STEP_NAMES = CODE_STEPS;
 
   const saved = vscode.getState() || {};
-  let setup = Object.assign({ kind: 'coding', topics: [], custom: '', language: 'Python', difficulty: 'medium', minutes: 45, style: 'strict' }, saved.setup || {});
+  let setup = Object.assign({ field: 'swe', round: '', role: '', topics: [], custom: '', language: 'Python', difficulty: 'medium', minutes: 45, style: 'strict' }, saved.setup || {});
+  if (!setup.round) setup.round = setup.kind || 'coding';   // setups saved by older versions had only a kind
   let langs = null, preview = null, lastSpec = null, state = null, receivedAt = 0, mode = 'say', notes = '', paused = false, lastCard = null, testsTotal = null;
 
   function persist() { vscode.setState({ setup }); }
@@ -286,20 +296,48 @@ export function panelHtml(): string {
     }
   }
   const cap = (s) => s[0].toUpperCase() + s.slice(1);
-  function typeLabel(k) { return (TYPES.find(t => t[0] === k) || [, k])[1]; }
+  const KIND_LABELS = { coding: 'Practical coding', algorithms: 'Algorithms', debugging: 'Debugging', review: 'Code review', concepts: 'Concepts deep dive', behavioral: 'Behavioural' };
+  function typeLabel(k) { return KIND_LABELS[k] || k; }
+  const fieldOf = (id) => CAT && (CAT.fields.find(f => f.id === id) || CAT.fields[0]);
+  const roundOf = (id) => CAT && CAT.rounds[id];
+  const isConv = (sp) => { const r = roundOf(sp.round); return !!r && CONVERSATION.includes(r.kind); };
+  function allowedLangs(sp) { const r = roundOf(sp.round) || {}; return r.languages || (fieldOf(sp.field) || {}).languages || null; }
   function specSummary(sp) {
-    const t = [...sp.topics, ...(sp.custom ? [sp.custom] : [])].join(', ') || 'any topic';
-    return typeLabel(sp.kind) + ' · ' + t + ' · ' + sp.language + ' · ' + cap(sp.difficulty) + ' · ' + sp.minutes + ' min';
+    if (!CAT) return '';
+    const f = fieldOf(sp.field), r = roundOf(sp.round) || { label: sp.round };
+    const where = f.id === 'other' ? (sp.role || 'Any role') : f.id === 'swe' ? '' : f.name;
+    const t = [...sp.topics, ...(sp.custom ? [sp.custom] : [])].join(', ');
+    return [r.label, where, t, isConv(sp) ? '' : sp.language, cap(sp.difficulty), sp.minutes + ' min'].filter(Boolean).join(' · ');
   }
   function renderSetup() {
-    chips($('types'), TYPES.map(([id, label, desc]) => ({ id, html: '<b>' + esc(label) + '</b><span>' + esc(desc) + '</span>' })),
-      it => it.id === setup.kind, it => setup.kind = it.id, 'card');
-    chips($('topics'), TOPICS.map(t => ({ id: t, label: t })), it => setup.topics.includes(it.id), it => {
+    if (!CAT) return;
+    const f = fieldOf(setup.field); setup.field = f.id;
+    const pickable = f.rounds.filter(id => !roundOf(id).soon);
+    if (!f.rounds.includes(setup.round) || roundOf(setup.round).soon) setup.round = pickable[0];
+    setup.topics = setup.topics.filter(t => f.topics.includes(t));
+    chips($('fields'), CAT.fields.map(x => ({ id: x.id, html: '<b>' + esc(x.name) + '</b><span>' + esc(x.eg) + '</span>' })),
+      it => it.id === setup.field, it => { if (setup.field !== it.id) { setup.field = it.id; setup.topics = []; } }, 'card');
+    $('roleWrap').style.display = f.id === 'other' ? '' : 'none';
+    chips($('rounds'), f.rounds.map(id => { const r = roundOf(id);
+      return { id, disabled: !!r.soon, reason: r.soon ? 'Coming soon: needs the ' + CAT.workspaces[r.workspace].label.toLowerCase() + ', which is being built' : '',
+               html: '<b>' + esc(r.label) + '</b><span>' + esc(r.desc) + '</span>' + (r.soon ? '<span class="soon">Coming soon</span>' : '') }; }),
+      it => it.id === setup.round, it => setup.round = it.id, 'card');
+    const r = roundOf(setup.round), ws = CAT.workspaces[r.workspace];
+    $('wsNote').innerHTML = "<b>You'll work in:</b> " + esc(ws.label) + '. ' + esc(ws.note);
+    chips($('topics'), f.topics.map(t => ({ id: t, label: t })), it => setup.topics.includes(it.id), it => {
       setup.topics = setup.topics.includes(it.id) ? setup.topics.filter(x => x !== it.id) : [...setup.topics, it.id].slice(-3);
     });
-    if (langs) {
-      if (!langs.find(l => l.name === setup.language && l.available)) setup.language = (langs.find(l => l.available) || { name: 'Python' }).name;
-      chips($('langs'), langs.map(l => ({ id: l.name, label: l.name, disabled: !l.available, reason: l.reason })), it => it.id === setup.language, it => setup.language = it.id);
+    $('topics').style.display = f.topics.length ? '' : 'none';
+    $('customLabel').textContent = f.topics.length ? 'Or describe your own' : 'Topics to cover (optional)';
+    const conv = isConv(setup);
+    $('langWrap').style.display = conv ? 'none' : '';
+    if (langs && !conv) {
+      const allowed = allowedLangs(setup);
+      const list = langs.filter(l => !allowed || allowed.includes(l.name));
+      if (!list.find(l => l.name === setup.language && l.available)) setup.language = (list.find(l => l.available) || list[0] || { name: 'Python' }).name;
+      chips($('langs'), list.map(l => ({ id: l.name, label: l.name, disabled: !l.available, reason: l.reason })), it => it.id === setup.language, it => setup.language = it.id);
+      $('langNote').style.display = allowed ? '' : 'none';
+      $('langNote').textContent = allowed ? 'This round uses ' + allowed.join(' or ') + '.' : '';
     }
     chips($('diffs'), DIFFS.map(d => ({ id: d, label: cap(d) })), it => it.id === setup.difficulty, it => setup.difficulty = it.id);
     chips($('durs'), DURS.map(d => ({ id: d, label: d + ' min' })), it => it.id === setup.minutes, it => setup.minutes = it.id);
@@ -307,11 +345,17 @@ export function panelHtml(): string {
     $('summary').textContent = specSummary(setup);
   }
   $('custom').value = setup.custom;
+  $('role').value = setup.role || '';
+  $('role').addEventListener('input', () => { setup.role = $('role').value.trim(); persist(); $('summary').textContent = specSummary(setup); });
   $('custom').addEventListener('input', () => { setup.custom = $('custom').value.trim(); persist(); $('summary').textContent = specSummary(setup); });
 
   function generate(extra = {}) {
-    lastSpec = { kind: setup.kind, language: setup.language, topics: setup.topics, customTopic: setup.custom,
+    if (!CAT) return;
+    const r = roundOf(setup.round);
+    lastSpec = { round: setup.round, kind: r.kind, field: setup.field, role: setup.field === 'other' ? setup.role : '',
+                 language: isConv(setup) ? null : setup.language, topics: setup.topics, customTopic: setup.custom,
                  difficulty: setup.difficulty, minutes: setup.minutes, ...extra };
+    STEP_NAMES = isConv(setup) ? CONV_STEPS : CODE_STEPS;
     $('genSummary').textContent = specSummary(setup);
     $('genNote').textContent = 'This usually takes under a minute.';
     renderSteps({});
@@ -550,7 +594,9 @@ export function panelHtml(): string {
     const nxt = state.stages[i + 1];
     $('next').textContent = nxt ? 'Done: go to ' + nxt.name : 'Finish and grade';
     $('hintBadge').textContent = (state.hints_used || []).length + '/4';
-    if (state.format === 'review') $('tests').style.display = 'none'; else $('tests').style.display = '';
+    const noTests = state.uses_tests === false || state.format === 'review' || CONVERSATION.includes(state.format);
+    $('tests').style.display = noTests ? 'none' : '';
+    if (CONVERSATION.includes(state.format) && mode === 'say') $('composer').placeholder = 'Answer the interviewer, or click the mic and talk...';
   }
   setInterval(render, 1000);
   function setPaused(p) {
@@ -598,6 +644,7 @@ export function panelHtml(): string {
   window.addEventListener('message', ({ data: ev }) => {
     switch (ev.type) {
       case 'languages': langs = ev.list; renderSetup(); break;
+      case 'catalog': CAT = ev.catalog; renderSetup(); break;
       case 'gen': { const st = { ...stepState }; if (ev.step === 0 && ev.status === 'active') { for (let k = 1; k < STEP_NAMES.length; k++) delete st[k]; }
         st[ev.step] = { status: ev.status, detail: ev.detail }; renderSteps(st); break; }
       case 'genError': show('setup'); $('summary').textContent = "Couldn't build a question: " + ev.text; break;
@@ -607,7 +654,8 @@ export function panelHtml(): string {
         $('pvTags').innerHTML = preview.tags.map(t => '<span class="tag">' + esc(t) + '</span>').join('');
         $('pvSummary').textContent = preview.summary;
         $('pvFiles').innerHTML = preview.files.map(esc).join('<br>');
-        $('pvCheck').textContent = preview.kind === 'review' ? 'The planted issues are kept from you; the interviewer and grader use them.'
+        $('pvCheck').textContent = preview.conversation ? 'The questions, follow-ups and model answers are kept from you; the interviewer and grader use them.'
+          : preview.kind === 'review' ? 'The planted issues are kept from you; the interviewer and grader use them.'
           : 'Checked before you see it: the tests fail on the starter code and pass on a hidden reference solution.';
         $('pvHidden').style.display = preview.hiddenTests ? 'flex' : 'none';
         $('pvHiddenCount').textContent = preview.hiddenTests + ' hidden tests';

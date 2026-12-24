@@ -2,6 +2,7 @@
 // This file only: starts the Python core, forwards UI actions to it, shows its
 // events, opens and closes the challenge files, and answers the core's model
 // requests through vscode.lm.
+import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import { complete, pickModel } from './models';
@@ -159,6 +160,8 @@ export function activate(ctx: vscode.ExtensionContext) {
           switch (m.type) {
             case 'ready': {
               void postTalkBack();
+              const catalog = readCatalog(ctx.extensionPath) ?? await call('catalog.get');
+              if (catalog) post({ type: 'catalog', catalog });
               const list = await call('languages.list');
               if (list) post({ type: 'languages', list });
               post({ type: 'saved', summary: await call('saved.get') });
@@ -229,6 +232,16 @@ export function activate(ctx: vscode.ExtensionContext) {
       }
     }),
   );
+}
+
+// Interview types, rounds and workspaces: the core's catalog.json, read directly so the setup screen
+// shows before Python starts.
+function readCatalog(extensionPath: string): unknown {
+  try {
+    return JSON.parse(fs.readFileSync(path.join(extensionPath, 'python', 'mockinterviewer', 'formats', 'catalog.json'), 'utf8'));
+  } catch {
+    return undefined;
+  }
 }
 
 // PROBLEM.md plus the main file to edit (the first one that isn't a test, doc or build file).

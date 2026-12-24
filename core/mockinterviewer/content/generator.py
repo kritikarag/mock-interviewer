@@ -39,7 +39,8 @@ from pathlib import Path, PurePosixPath
 from typing import Callable
 
 from ..agent.grader import extract_json
-from ..formats import get as get_format
+from ..formats import CONVERSATION, get as get_format
+from ..formats.catalog import default_round_for_kind, field as get_field, round_info
 from ..llm.base import AssistantMsg, LLMClient, UserMsg
 from ..workspace.tests import run_tests
 from . import hidden, scaffolds
@@ -196,10 +197,157 @@ Rules:
 - Tests are deterministic: no network, no real clock or sleeps longer than 100 ms, no randomness without a fixed seed.
 - Don't put the solution, or hints toward it, in comments of the starter files."""
 
+# ---- conversation rounds (concepts deep dive, behavioural) ---------------------------
+# No files to code in and no tests: the model writes a question plan, and code checks the plan instead.
+
+CONVERSATION_SYSTEM = """You plan rounds for a mock interview practice tool. This round is a conversation: no code.
+Return ONLY one JSON object, no prose and no code fences:
+{
+  "title": "<short, specific title, under 60 characters>",
+  "summary": "<2 sentences: what the round covers. Never quote or paraphrase the questions>",
+  "statement": "<the round brief in Markdown, shown to the candidate before and during the round>",
+  "questions": [
+    {"stage": "<one of the stage ids given>", "question": "<the question, as the interviewer would first ask it>",
+     "strong_answer": ["<a point a strong answer covers>", ...],
+     "follow_ups": ["<a follow-up question that digs deeper>", ...]},
+    ...
+  ]
+}
+Rules:
+- Every question is original, specific and realistic for the field and level: what strong interviewers really ask.
+- The brief never contains, quotes or hints at the questions: the candidate must not be able to prepare answers.
+- strong_answer points are short, factual and specific enough for a grader to check an answer against.
+- Follow-ups probe depth: why, trade-offs, edge cases, what breaks, how they'd measure it."""
+
+CONVERSATION_LAYOUT = {
+    "concepts": "Layout of 'statement' (Markdown): '# <title>', '## What this round covers' (the field and 3 to 5 areas "
+                "the questions touch, as a short list, WITHOUT the questions themselves), '## How it works' (one question "
+                "at a time with follow-ups; talk out loud or type; notes.md is a scratchpad that isn't graded) and "
+                "'## Tips' (3 short bullets on answering well in a concepts round).",
+    "behavioral": "Layout of 'statement' (Markdown): '# <title>', '## What this round covers' (the 3 themes, such as "
+                  "ownership or conflict, WITHOUT the exact questions), '## How it works' (an intro, then one question "
+                  "per story with follow-ups, then their questions; notes.md is a scratchpad that isn't graded) and "
+                  "'## Tips' (3 short bullets: real stories, what YOU did, results with numbers).",
+}
+CONVERSATION_PLAN = {
+    "concepts": "Write 5 to 7 questions. Put 3 or 4 in stage 'core' (fundamentals first, then harder), 1 or 2 in "
+                "'deep_dive' (how it works underneath, trade-offs), and exactly 1 in 'scenario' (a realistic situation "
+                "to reason through). Each question has 3 to 6 strong_answer points and 2 or 3 follow_ups.",
+    "behavioral": "Write exactly 3 questions, one each for stages 'story_1', 'story_2' and 'story_3', on different "
+                  "themes that fit the role and level. strong_answer lists 3 to 5 things to listen for (specific "
+                  "situation, their own actions, measurable result, what they learned, and anything theme-specific). "
+                  "Each has 2 or 3 follow_ups.",
+}
+SENIORITY = {
+    "easy": "Junior level: fundamentals and clear definitions, with gentle follow-ups.",
+    "medium": "Mid level: how and why things work, trade-offs, and applying them to real problems.",
+    "hard": "Senior level: deep internals, judgement calls, failure modes, and leading others through decisions.",
+}
+NOTES_TEMPLATE = "# Notes\n\nA scratchpad for this round: jot ideas, formulas or story outlines here. It isn't graded.\n\n"
+
+
+def build_conversation_prompt(spec: Spec) -> str:
+    fmt = get_format(spec.kind, spec.minutes)
+    f = get_field(spec.field_id) or get_field("swe")
+    who = spec.role.strip() if f["id"] == "other" else f["name"] + (f" ({spec.role.strip()})" if spec.role.strip() else "")
+    topics = ", ".join([*spec.topics, *([spec.custom_topic] if spec.custom_topic else [])])
+    lines = [
+        f"Round: {get_format(spec.kind).label}. Field: {who or 'software engineering'}.",
+        f"Topics to cover: {topics}." if topics else "Topics: pick the most important ones for this field and level.",
+        f"Level: {SENIORITY.get(spec.difficulty, SENIORITY['medium'])}",
+        f"Length: a {spec.minutes}-minute interview with these stages (id: name, minutes): "
+        + "; ".join(f"{s.id}: {s.name}, {s.budget_s // 60}" for s in fmt.stages) + ".",
+        CONVERSATION_PLAN[spec.kind],
+        CONVERSATION_LAYOUT[spec.kind],
+    ]
+    if spec.focus:
+        lines.append(f"The candidate wants to practise this: {spec.focus.rstrip('. ')}. Make the questions exercise it.")
+    if spec.gaps:
+        lines.append("The candidate's recurring weak spots (let these come up naturally): " + ", ".join(spec.gaps))
+    if spec.avoid_titles:
+        lines.append("Make it clearly different from these earlier rounds: " + "; ".join(spec.avoid_titles))
+    return "\n".join(lines)
+
+
+def _norm_words(text: str) -> str:
+    return " ".join(re.findall(r"[a-z0-9]+", text.lower()))
+
+
+def check_plan(draft: dict, spec: Spec) -> list[str]:
+    """Check a conversation round's plan: the shape, enough questions in the right stages, and no leaks."""
+    errors = []
+    for key in ("title", "summary", "statement"):
+        if not isinstance(draft.get(key), str) or not draft[key].strip():
+            errors.append(f"'{key}' must be a non-empty string")
+    if errors:
+        return errors
+    if len(draft["title"]) > 80:
+        errors.append("'title' is too long (keep it under 60 characters)")
+    for h in ("## What this round covers", "## How it works"):
+        if h.lower() not in draft["statement"].lower():
+            errors.append(f"the statement is missing the '{h}' section")
+    qs = draft.get("questions")
+    if not isinstance(qs, list) or not qs:
+        return errors + ["'questions' must be a non-empty list"]
+    stage_ids = [s.id for s in get_format(spec.kind).stages]
+    min_points = 3
+    for i, q in enumerate(qs, 1):
+        if not isinstance(q, dict):
+            errors.append(f"question {i} must be an object")
+            continue
+        text = q.get("question")
+        if not isinstance(text, str) or len(text.strip()) < 15:
+            errors.append(f"question {i} needs a full 'question'")
+        if q.get("stage") not in stage_ids:
+            errors.append(f"question {i} has stage {q.get('stage')!r}; use one of: {', '.join(stage_ids)}")
+        pts = q.get("strong_answer")
+        if not isinstance(pts, list) or len([p for p in pts if isinstance(p, str) and p.strip()]) < min_points:
+            errors.append(f"question {i} needs at least {min_points} 'strong_answer' points")
+        fus = q.get("follow_ups")
+        if not isinstance(fus, list) or not [x for x in fus if isinstance(x, str) and x.strip()]:
+            errors.append(f"question {i} needs at least one follow-up")
+    stages = [q.get("stage") for q in qs if isinstance(q, dict)]
+    if spec.kind == "concepts":
+        if not 4 <= len(qs) <= 8:
+            errors.append(f"write 5 to 7 questions (there are {len(qs)})")
+        if stages.count("core") < 2:
+            errors.append("put at least 2 questions in stage 'core'")
+        if "scenario" not in stages:
+            errors.append("include one question in stage 'scenario'")
+    elif spec.kind == "behavioral":
+        if sorted(s for s in stages if s) != ["story_1", "story_2", "story_3"]:
+            errors.append("write exactly 3 questions, one each for stages 'story_1', 'story_2' and 'story_3'")
+    seen = _norm_words(draft["statement"] + " " + draft["summary"])
+    texts = [_norm_words(q["question"]) for q in qs if isinstance(q, dict) and isinstance(q.get("question"), str)]
+    for i, t in enumerate(texts, 1):
+        words = t.split()
+        if len(words) >= 6 and " ".join(words[:8]) in seen:
+            errors.append(f"the brief or summary gives away question {i}: keep the questions out of them")
+    if len(set(texts)) != len(texts):
+        errors.append("two questions are the same")
+    return errors
+
+
+def plan_key(questions: list[dict]) -> str:
+    """The question plan as the interviewer sees it. Strong-answer points are '+' lines, so the spoiler guard
+    stops the interviewer from reading them out to the candidate."""
+    out = ["Question plan (confidential: ask the questions, never read out the strong-answer points)."]
+    for i, q in enumerate(questions, 1):
+        out.append(f"\nQ{i} [{q['stage']}]: {q['question'].strip()}")
+        fus = [x.strip() for x in q.get("follow_ups") or [] if isinstance(x, str) and x.strip()]
+        if fus:
+            out.append("  Follow-ups: " + " | ".join(fus))
+        out.append("  A strong answer covers:")
+        out += [f"+ {p.strip()}" for p in q.get("strong_answer") or [] if isinstance(p, str) and p.strip()]
+    return "\n".join(out)
+
+
 ProgressFn = Callable[[int, str, str], None]  # (step, status, detail); status: active | done
 # A redraft restarts step 0 as "active" with no detail: the panel never shows retry or pass/fail counts.
 STEPS = ["Draft the question", "Check the tests fail on the starter code",
          "Check the reference solution passes", "Check the hidden tests", "Write files to your workspace"]
+CONVERSATION_STEPS = ["Draft the question plan", "Check every question has follow-ups and a model answer",
+                      "Check the brief doesn't give the questions away", "Write files to your workspace"]
 
 
 class GenerationError(Exception):
@@ -217,6 +365,43 @@ class Spec:
     focus: str = ""                      # e.g. the scorecard's next_focus, for "practise this gap"
     gaps: list[str] = field(default_factory=list)   # recurring gap tags from past sessions
     avoid_titles: list[str] = field(default_factory=list)
+    round: str = ""                      # a catalogue round id (formats/catalog.json); sets kind when given
+    field_id: str = ""                   # a catalogue field id, e.g. "ml" or "security"
+    role: str = ""                       # the candidate's own words for the role, for "Any other role"
+
+
+def resolve(spec: Spec) -> Spec:
+    """Fill in the format kind from the round, and check the round can be generated with this language."""
+    if not spec.round:
+        spec.round = default_round_for_kind(spec.kind)
+    r = round_info(spec.round)
+    if r is None:
+        raise GenerationError(f"Unknown round '{spec.round}'")
+    if r.get("soon") or not r.get("kind"):
+        raise GenerationError(f"'{r['label']}' rounds aren't available yet")
+    spec.kind = r["kind"]
+    if spec.kind not in CONVERSATION:
+        allowed = r.get("languages") or (get_field(spec.field_id) or {}).get("languages")
+        if allowed and spec.language not in allowed:
+            spec.language = allowed[0]
+    return spec
+
+
+def round_label(spec: Spec) -> str:
+    r = round_info(spec.round)
+    return r["label"] if r else get_format(spec.kind).label
+
+
+def field_context(spec: Spec) -> str:
+    """One line telling the model which field (and role) the candidate is practising for."""
+    f = get_field(spec.field_id)
+    role = spec.role.strip()
+    if f is None or (f["id"] == "swe" and not role):
+        return ""
+    if f["id"] == "other":
+        return f"The candidate is practising for this role: {role or 'a technical role'}. Set everything in that role's domain."
+    return (f"The candidate is practising for a {f['name']} interview" + (f" ({role})" if role else "")
+            + ". Set everything in that field's domain, the way interviews for it really go.")
 
 
 @dataclass
@@ -229,11 +414,15 @@ class Generated:
     spec: Spec
 
     def preview(self) -> dict:
-        fmt = get_format(self.spec.kind)
-        tags = [fmt.label, *self.spec.topics, *([self.spec.custom_topic] if self.spec.custom_topic else []),
-                self.spec.language, self.spec.difficulty.capitalize()]
+        conv = self.spec.kind in CONVERSATION
+        f = get_field(self.spec.field_id)
+        where = (self.spec.role.strip() if f and f["id"] == "other" else f["name"]) if f and f["id"] != "swe" else ""
+        tags = [round_label(self.spec), *([where] if where else []), *self.spec.topics,
+                *([self.spec.custom_topic] if self.spec.custom_topic else []),
+                *([] if conv else [self.spec.language]), self.spec.difficulty.capitalize()]
         return {"id": self.id, "title": self.challenge.title, "summary": self.summary, "files": self.files,
-                "folder": str(self.challenge.folder), "kind": self.spec.kind, "language": self.spec.language,
+                "folder": str(self.challenge.folder), "kind": self.spec.kind, "round": self.spec.round,
+                "conversation": conv, "language": None if conv else self.spec.language,
                 "minutes": self.spec.minutes, "tags": tags, "hiddenTests": len(self.challenge.hidden_tests or [])}
 
 
@@ -290,6 +479,12 @@ def build_prompt(spec: Spec) -> str:
         + "; ".join(f"{s.name} {s.budget_s // 60} min" for s in fmt.stages)
         + ". Size the work so a strong candidate finishes comfortably.",
     ]
+    extra = (round_info(spec.round) or {}).get("brief")
+    if extra:
+        lines.append(extra)
+    ctx = field_context(spec)
+    if ctx:
+        lines.append(ctx)
     lines.append(STATEMENT_LAYOUT[spec.kind])
     if spec.kind != "review":
         lines.append(f"Language: {spec.language}. {lang['how']} Tests run with: {lang['test_command']}")
@@ -551,33 +746,44 @@ def _failure_message(spec: Spec, problems: list[str], data_dir: Path) -> str:
     rest = "\n".join(problems).split("\n", 1)[1] if "\n" in "\n".join(problems) else ""
     errs = key_errors(rest, limit=3)
     detail = (" First error: " + " | ".join(e.strip() for e in errs)) if errs else ""
+    if spec.kind in CONVERSATION:
+        return f"Couldn't build a good question plan this time. {first}. Try again, or pick other topics.{where}"
     return f"Couldn't produce a working {spec.language} challenge this time. Please try again. {first}{detail[:500]}{where}"
 
 
 def generate(llm: LLMClient, spec: Spec, workspace_root: Path, data_dir: Path,
              progress: ProgressFn = lambda *_: None) -> Generated:
-    if spec.kind not in KIND_BRIEF:
+    resolve(spec)
+    conv = spec.kind in CONVERSATION
+    if not conv and spec.kind not in KIND_BRIEF:
         raise GenerationError(f"Unknown challenge type '{spec.kind}'")
-    if spec.language not in LANGUAGES:
+    if not conv and spec.language not in LANGUAGES:
         raise GenerationError(f"Unsupported language '{spec.language}'")
 
-    history: list = [UserMsg(build_prompt(spec))]
+    system = CONVERSATION_SYSTEM if conv else SYSTEM
+    history: list = [UserMsg(build_conversation_prompt(spec) if conv else build_prompt(spec))]
     draft: dict = {}
     problems: list[str] = []
     for attempt in range(1, MAX_ATTEMPTS + 1):
         progress(0, "active", "")
-        reply = llm.complete(SYSTEM, history, None)
+        reply = llm.complete(system, history, None)
         try:
             draft = extract_json(reply.text)
-            if isinstance(draft.get("statement"), str):
-                draft["statement"] = tidy_statement(draft["statement"])
-            apply_scaffold(draft, spec.language)
-            problems = check_shape(draft, spec)
-        except (ValueError, json.JSONDecodeError) as e:
+            if conv:
+                problems = check_plan(draft, spec)
+            else:
+                if isinstance(draft.get("statement"), str):
+                    draft["statement"] = tidy_statement(draft["statement"])
+                apply_scaffold(draft, spec.language)
+                problems = check_shape(draft, spec)
+        except (ValueError, json.JSONDecodeError, AttributeError) as e:
             problems = [f"not a valid JSON object: {e}"]
         if not problems:
             progress(0, "done", draft["title"])
-            if get_format(spec.kind).uses_tests:
+            if conv:
+                progress(1, "done", "")
+                progress(2, "done", "")
+            elif get_format(spec.kind).uses_tests:
                 problems = validate_with_tests(draft, spec, progress)
         if not problems:
             break
@@ -587,13 +793,17 @@ def generate(llm: LLMClient, spec: Spec, workspace_root: Path, data_dir: Path,
     else:
         raise GenerationError(_failure_message(spec, problems, data_dir))
 
-    progress(4, "active", "")
+    write_step = len(CONVERSATION_STEPS if conv else STEPS) - 1
+    progress(write_step, "active", "")
     gid = uuid.uuid4().hex[:8]
     slug = _slug(draft["title"])
     folder = workspace_root / "mock-interviews" / f"{date.today().isoformat()}-{slug}"
     if folder.exists():
         folder = folder.with_name(f"{folder.name}-{gid}")
-    starter = {_safe_rel(k): v for k, v in draft["starter_files"].items()}
+    if conv:
+        starter = {"PROBLEM.md": draft["statement"], "notes.md": NOTES_TEMPLATE}
+    else:
+        starter = {_safe_rel(k): v for k, v in draft["starter_files"].items()}
     starter["PROBLEM.md"] = draft["statement"]  # the checked statement always wins over a model-written PROBLEM.md
     _write(folder, starter)
     solution = {_safe_rel(k): v for k, v in (draft.get("solution_files") or {}).items()}
@@ -610,9 +820,10 @@ def generate(llm: LLMClient, spec: Spec, workspace_root: Path, data_dir: Path,
 
     challenge = Challenge(
         repo_root=folder, folder=folder, title=draft["title"].strip(), statement=draft["statement"][:6000],
-        answer_diff=answer_key(starter, solution, issues) or None, kind=spec.kind,
-        test_command=None if spec.kind == "review" else LANGUAGES[spec.language]["test_command"],
-        language=spec.language, hidden_tests=hidden_tests or None,
+        answer_diff=(plan_key(draft["questions"]) if conv else answer_key(starter, solution, issues)) or None,
+        kind=spec.kind,
+        test_command=None if spec.kind == "review" or conv else LANGUAGES[spec.language]["test_command"],
+        language=None if conv else spec.language, hidden_tests=hidden_tests or None,
     )
-    progress(4, "done", str(folder))
+    progress(write_step, "done", str(folder))
     return Generated(gid, challenge, draft["summary"].strip(), sorted(starter), attempt, spec)

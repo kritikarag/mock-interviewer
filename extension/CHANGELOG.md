@@ -1,7 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
+- Every kind of interview, not just coding. The setup screen now starts with the interview type: software engineering, system design, machine learning / AI, data engineering, cybersecurity, data science, frontend, DevOps / SRE, behavioural, or any other role you describe in your own words. Each type offers its own rounds and topics.
+- New **Concepts deep dive** round for every field: the interviewer asks one question at a time and follows up on your answers, like a technical phone screen. No code. The questions, follow-ups and what a strong answer covers are written fresh for your field and level, and kept hidden from you.
+- New **Behavioural** round: three questions about real past work, with follow-ups until the interviewer knows what you did and what came of it.
+- New code rounds: **Secure code review** (cybersecurity), **ML coding** (implement an algorithm or metric from scratch) and **Pipeline coding** (data engineering). Frontend code rounds use JavaScript or TypeScript.
+- Rounds that need a new workspace (whiteboard system design, SQL, ML practical, incident investigation) are listed as Coming soon.
 - Hidden grading tests, like on real interview platforms. Every new question comes with 4 to 6 extra tests you never see: other edge cases, boundaries and big inputs. They're checked before you get the question (they must pass on the reference solution) and kept out of your workspace. The preview and the interview show how many there are.
 - When you finish, they run on your final code and the scorecard shows "4 of 6 passed", with what each one checked. Open a failed one to see what your code returned. If your code no longer fits the starter's interface (say a renamed function), the scorecard says so. The grader uses them as the main evidence for correctness and testing, and failed ones feed **Practise this gap**.
 - Works in every language, on Windows, macOS and Linux. Code review rounds have no hidden tests.

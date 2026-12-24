@@ -42,7 +42,7 @@ def test_advancing_ends_a_pause():
 
 def test_formats_scale_to_the_chosen_length():
     from mockinterviewer.formats import KINDS, get
-    assert set(KINDS) == {"coding", "algorithms", "debugging", "review"}
+    assert set(KINDS) == {"coding", "algorithms", "debugging", "review", "concepts", "behavioral"}
     for kind in KINDS:
         for minutes in (30, 45, 60):
             total = sum(s.budget_s for s in get(kind, minutes).stages)

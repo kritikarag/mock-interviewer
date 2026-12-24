@@ -114,9 +114,42 @@ def build_tools(s: "Session") -> dict[str, Tool]:
                           "evidence": {"type": "string", "description": "What happened, concretely"}},
                        "required": ["dimension", "evidence"]}), record_observation),
     ]
+    if s.challenge.real:
+        tools = [t for t in tools if t.spec.name not in ("give_hint", "run_tests")] + _real_tools(s, no_args)
     if not s.test_command:  # code review and conversation rounds have nothing to run
         tools = [t for t in tools if t.spec.name != "run_tests"]
     return {t.spec.name: t for t in tools}
+
+
+def _real_tools(s: "Session", no_args: dict) -> list[Tool]:
+    """Real interview mode: the interviewer moves the round along and hands out details only when asked."""
+    details = {d["id"]: d for d in s.challenge.real["details"]}
+
+    def share_detail(a: dict) -> str:
+        d = details.get(_require(a, "id"))
+        if d is None:
+            raise ToolInputError(f"Unknown detail. Use one of: {', '.join(details)}")
+        s.share_detail(d["id"])
+        return f"{d['name']}: {d['answer']} (Now noted on the candidate's problem page. Tell them this, and nothing more.)"
+
+    def read_full_problem(_: dict) -> str:
+        return ("CONFIDENTIAL. Answer only the question they asked, in your own words. If it's about one of your listed "
+                "details, call share_detail as well.\n\n" + s.challenge.statement)
+
+    return [
+        Tool(ToolSpec("start_problem", "End the introductions and open the coding part: the candidate's problem page and code file "
+                      "open. Call it once, then give them the problem.", no_args), lambda _: s.start_problem()),
+        Tool(ToolSpec("share_detail", "Look up a detail you're holding back, because the candidate asked about it or stated an "
+                      "assumption about it. Always call this before you answer such a question.",
+                      {"type": "object", "properties": {"id": {"type": "string", "enum": list(details)}}, "required": ["id"]}),
+             share_detail),
+        Tool(ToolSpec("read_full_problem", "Read the full problem, to answer a question that none of your listed details covers. "
+                      "Confidential.", no_args), read_full_problem),
+        Tool(ToolSpec("start_follow_up", "Open part 2, when the candidate has finished part 1 and their code works.", no_args),
+             lambda _: s.start_follow_up()),
+        Tool(ToolSpec("start_questions", "End the coding part early, when there's nothing more to do in it, and move to the "
+                      "candidate's questions. Their code is locked from then on.", no_args), lambda _: s.start_questions()),
+    ]
 
 
 def execute(tools: dict[str, Tool], call: ToolCall) -> ToolResult:

@@ -245,3 +245,19 @@ def test_example_fields_get_their_own_lines():
     from mockinterviewer.content.generator import tidy_statement
     assert tidy_statement("**Input:** 1\n**Output:** 2\n**Explanation:** x") == "**Input:** 1\n\n**Output:** 2\n\n**Explanation:** x"
     assert tidy_statement("**Input:** 1\n\n**Output:** 2") == "**Input:** 1\n\n**Output:** 2"
+
+
+def test_a_debugging_question_never_names_its_bug():
+    from mockinterviewer.content.generator import spoiler_errors
+    ok = {"title": "Array sum returns wrong totals", "summary": "Some totals come out wrong. Find out why and fix it.",
+          "statement": "## Bug report", "starter_files": {"sum.py": "def total(xs):\n    return 0\n"}}
+    assert spoiler_errors(ok) == []
+    assert "title" in spoiler_errors({**ok, "title": "Fix Off-by-One Error in Array Sum"})[0]
+    assert "summary" in spoiler_errors({**ok, "summary": "Fix the race condition in the counter."})[0]
+    assert "test_sum.py" in spoiler_errors({**ok, "starter_files": {"test_sum.py": "def test_off_by_one(self): pass"}})[0]
+
+
+def test_only_debugging_questions_are_checked_for_bug_names():
+    d = json.loads(draft(title="Avoid deadlock in a job queue").text)
+    assert not any("gives the bug away" in e for e in check_shape(d, Spec(kind="algorithms", language="Python")))
+    assert any("gives the bug away" in e for e in check_shape(d, Spec(kind="debugging", language="Python")))

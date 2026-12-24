@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1
+
+- Building a question now shows one progress bar instead of every internal step, and the ready screen no longer lists files or how the question was checked. The checks still run.
+- Titles and descriptions no longer give the answer away. A debugging question tells you what goes wrong, not what the bug is, and a draft that names its own bug is rewritten before you see it.
+
 ## 0.4.0
 
 - New **Real interview** option for the Algorithms and Practical coding rounds. Practice stays the default and works as before.
